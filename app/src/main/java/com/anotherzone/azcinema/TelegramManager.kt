@@ -104,8 +104,22 @@ class TelegramManager private constructor(context: Context) {
                 }
             }
             "UpdateFile" -> {
-                // Download workers poll GetFile so the saved copy is only moved after
-                // TDLib reports a complete local file.
+                val file = field(update, "file") ?: return
+                val fileId = (field(file, "id") as? Number)?.toInt() ?: return
+                val current = downloadStates[fileId] ?: return
+                if (current == "Queued" || current.startsWith("Downloading")) {
+                    val local = field(file, "local")
+                    val complete = field(local, "isDownloadingCompleted") as? Boolean ?: false
+                    val active = field(local, "isDownloadingActive") as? Boolean ?: false
+                    val downloaded = (field(local, "downloadedSize") as? Number)?.toLong() ?: 0L
+                    val total = (field(file, "size") as? Number)?.toLong() ?: 0L
+                    downloadStates[fileId] = when {
+                        complete -> "Downloaded; saving to library"
+                        active && total > 0L -> "Downloading " + (((downloaded * 100L) / total).coerceIn(0L, 100L)) + "%"
+                        active -> "Downloading"
+                        else -> current
+                    }
+                }
             }
         }
     }
