@@ -82,7 +82,7 @@ class TelegramManager private constructor(context: Context) {
                     }
                     "AuthorizationStateWaitPhoneNumber" -> {
                         state = "Waiting for Telegram QR login"
-                        sendAsync("RequestQrCodeAuthentication")
+                        sendAsync("RequestQrCodeAuthentication", mapOf("otherUserIds" to longArrayOf()))
                     }
                     "AuthorizationStateWaitOtherDeviceConfirmation" -> {
                         qrLink = field(auth, "link")?.toString().orEmpty()
