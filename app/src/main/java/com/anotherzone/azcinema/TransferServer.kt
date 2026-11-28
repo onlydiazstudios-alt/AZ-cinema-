@@ -3,6 +3,7 @@ package com.anotherzone.azcinema
 import android.content.Context
 import fi.iki.elonen.NanoHTTPD
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -23,6 +24,16 @@ class TransferServer(private val context: Context) : NanoHTTPD("0.0.0.0", 8765) 
                 newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", companionPage())
             session.method == Method.GET && session.uri == "/telegram/status" -> json(telegram.statusJson())
             session.method == Method.GET && session.uri == "/telegram/chats" -> json(telegram.chatsJson())
+            session.method == Method.GET && session.uri == "/sources" -> json(savedSources().toString())
+            session.method == Method.GET && session.uri == "/sources/save" -> {
+                val ids = session.parameters["ids"]?.firstOrNull().orEmpty().split(",").mapNotNull { it.toLongOrNull() }.distinct().take(200)
+                context.getSharedPreferences("az_cinema_sources", Context.MODE_PRIVATE).edit().putString("chat_ids", JSONArray(ids).toString()).apply()
+                json(JSONObject().put("ok", true).put("count", ids.size).toString())
+            }
+            session.method == Method.GET && session.uri == "/catalogue" -> {
+                if (!JSONObject(telegram.statusJson()).optBoolean("connected")) newFixedLengthResponse(Response.Status.CONFLICT, MIME_PLAINTEXT, "Connect Telegram first")
+                else try { json(catalogueJson()) } catch (e: Exception) { newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, e.message ?: "Catalogue error") }
+            }
             session.method == Method.GET && session.uri == "/telegram/messages" -> {
                 val chatId = session.parameters["chat_id"]?.firstOrNull()?.toLongOrNull() ?: 0L
                 val fromId = session.parameters["from_message_id"]?.firstOrNull()?.toLongOrNull() ?: 0L
@@ -68,94 +79,55 @@ class TransferServer(private val context: Context) : NanoHTTPD("0.0.0.0", 8765) 
         }
     }
 
-    private fun companionPage(): String = """
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#09070f"><title>AZ CINEMA Mobile</title>
-<style>
-:root{color-scheme:dark;--purple:#b77aff;--muted:#bdb3c9}*{box-sizing:border-box}
-body{margin:0;background:#09070f;color:#f8f5ff;font:16px/1.45 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
-header{padding:calc(18px + env(safe-area-inset-top)) 20px 17px;background:#100c19;border-bottom:1px solid #34263f;position:sticky;top:0;z-index:3}
-.brand{font-size:25px;font-weight:900;letter-spacing:3px}.brand span{color:var(--purple)}.sub{color:var(--muted);font-size:13px}
-main{max-width:760px;margin:auto;padding:18px 16px 55px}.status{display:flex;align-items:center;gap:9px;color:#a8efc2;font-size:13px;margin:14px 0 18px}.dot{width:9px;height:9px;background:#42d68b;border-radius:50%;box-shadow:0 0 12px #42d68b}
-h1{font-size:29px;line-height:1.15;margin:4px 0 7px}h2{font-size:19px;margin:0 0 8px}.muted{color:var(--muted);font-size:14px}
-.panel{background:linear-gradient(145deg,#191223,#100d17);border:1px solid #382847;border-radius:17px;padding:17px;margin:14px 0}
-.kicker{font-size:11px;letter-spacing:2px;color:#d8b8ff;font-weight:800;margin-bottom:7px}
-button,.filepick{display:block;width:100%;border:0;border-radius:12px;background:#9253cf;color:white;font-size:16px;font-weight:800;padding:15px 16px;text-align:center;margin-top:13px}
-button.secondary{background:#241a30;border:1px solid #59436d;color:#eee4fa}
-button:disabled{opacity:.48}
-input[type=file]{display:none}.pill{display:inline-block;border:1px solid #493758;color:#d7c5e9;border-radius:30px;padding:6px 10px;font-size:12px;margin:3px 4px 3px 0}
-.source{padding:12px 0;border-top:1px solid #30243a;display:flex;justify-content:space-between;gap:12px;align-items:center}
-.source small{display:block;color:var(--muted)}.queue{margin-top:10px}.item{background:#0e0b14;border:1px solid #30243a;border-radius:11px;padding:11px;margin-top:8px;font-size:13px;overflow-wrap:anywhere}
-.track{height:6px;border-radius:9px;background:#32263e;margin-top:8px;overflow:hidden}.fill{height:100%;background:#b77aff;width:0}
-footer{color:#887d96;text-align:center;font-size:12px;padding:22px}
-</style></head><body>
-<header><div class="brand">AZ <span>CINEMA</span></div><div class="sub">MOBILE COMPANION · ANOTHER ZONE</div></header>
-<main>
-<div class="status"><span class="dot"></span> Connected to your AZ CINEMA TV</div>
-<h1>Your downloads.<br>Your cinema.</h1><p class="muted">Browse Telegram on your iPhone, select videos and queue them for direct download by your TV. The phone does not download or store the movies.</p>
-<section class="panel">
-<div class="kicker">01 · TELEGRAM ACCOUNT</div><h2>Your chats, channels and bots</h2>
-<div id="tgStatus" class="muted">Checking the Telegram connection…</div>
-<p class="muted">If the TV is not connected, use Telegram on your iPhone: Settings → Devices → Link Desktop Device, then scan the Telegram QR shown on the TV screen. Do not send your login code or password to anyone.</p>
-<button class="secondary" onclick="loadTelegram()">REFRESH TELEGRAM</button>
-<div id="tgChats" class="queue"><div class="muted">Your Telegram chats will appear here after login.</div></div>
-<div id="tgMessages" class="queue"></div>
-<button id="tgDownload" onclick="downloadTelegramSelected()" disabled>DOWNLOAD SELECTED TO TV</button>
-<div id="tgQueue" class="queue"></div>
-</section>
-<section class="panel">
-<div class="kicker">02 · TV DOWNLOAD QUEUE</div><h2>Downloading on your TV</h2><p class="muted">Your TV downloads selected Telegram videos directly. Keep the TV on and both devices on the same Wi-Fi network.</p><div id="queue" class="queue"><div class="muted">Your transfer queue is empty.</div></div>
-</section>
-<section class="panel">
-<div class="kicker">03 · YOUR TV LIBRARY</div><h2>Automatic organisation</h2>
-<div class="source"><strong>Movies</strong><span class="pill">Movies/</span></div>
-<div class="source"><strong>TV Shows</strong><span class="pill">Show / Season / Episode</span></div>
-<p class="muted">Filenames containing S01E01-style episode numbers are sorted into the matching show and season. Other videos go into Movies. The TV stores the files independently of your phone.</p>
-</section>
-</main><footer>ANOTHER ZONE · DIAZ DIMENSION · 707</footer>
-<script>
-const params=new URLSearchParams(location.search);const token=params.get("token");
-const tgSelected=new Map();
-async function tgFetch(path){const response=await fetch(path+(path.includes('?')?'&':'?')+'token='+encodeURIComponent(token));const body=await response.text();if(!response.ok)throw new Error(body||'Telegram request failed');return JSON.parse(body);}
-function tgEsc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-async function loadTelegram(){const statusBox=document.getElementById('tgStatus');statusBox.textContent='Checking Telegram…';try{const s=await tgFetch('/telegram/status');statusBox.textContent=s.connected?'✓ '+s.state:(s.state||'Telegram is not connected')+(s.error?' · '+s.error:'');if(s.connected){await loadTelegramChats();}else{document.getElementById('tgChats').innerHTML='<div class="muted">Complete QR login on the TV, then tap Refresh Telegram.</div>';document.getElementById('tgMessages').innerHTML='';}renderTgQueue(s.downloads||[]);}catch(e){statusBox.textContent='Telegram unavailable: '+e.message;}}
-async function loadTelegramChats(){const chats=await tgFetch('/telegram/chats');const box=document.getElementById('tgChats');if(!chats.length){box.innerHTML='<div class="muted">No chats found yet.</div>';return;}box.innerHTML=chats.map(ch=>'<div class="source"><div><strong>'+tgEsc(ch.title||'Telegram chat')+'</strong><small>'+tgEsc(ch.type||'Chat')+'</small></div><button class="secondary" data-chat-id="'+Number(ch.id)+'" data-title="'+tgEsc(ch.title||'')+'" onclick="loadTelegramMessages(Number(this.dataset.chatId),this.dataset.title)">OPEN</button></div>').join('');}
-let activeTelegramChatId=0,activeTelegramChatTitle='',oldestTelegramMessageId=0;
-async function loadTelegramMessages(chatId,title,fromMessageId=0,append=false){
- const box=document.getElementById('tgMessages');
- if(!append){activeTelegramChatId=chatId;activeTelegramChatTitle=title;oldestTelegramMessageId=0;box.innerHTML='<div class="muted">Loading videos from '+tgEsc(title)+'…</div>';}
- try{
-  const result=await tgFetch('/telegram/messages?chat_id='+encodeURIComponent(chatId)+'&from_message_id='+encodeURIComponent(fromMessageId));
-  const items=result.items||[];
-  if(!append)box.innerHTML='<h2>'+tgEsc(title)+'</h2>';
-  const oldButton=document.getElementById('loadOlderTelegram');if(oldButton)oldButton.remove();
-  if(!items.length){
-   box.insertAdjacentHTML('beforeend','<div class="muted">'+(append?'No older video posts in this batch.':'No videos in this batch yet.')+'</div>');
-   oldestTelegramMessageId=Number(result.nextFromMessageId)||0;
-   if(result.hasMore&&oldestTelegramMessageId)box.insertAdjacentHTML('beforeend','<button id="loadOlderTelegram" class="secondary" onclick="loadOlderTelegramMessages()">LOAD OLDER POSTS</button>');
-   else box.insertAdjacentHTML('beforeend','<div class="muted">End of available posts.</div>');
-   return;
-  }
-  const rows=items.map(x=>'<label class="source"><span><input type="checkbox" data-file-id="'+Number(x.fileId)+'" data-name="'+tgEsc(x.name)+'" '+(tgSelected.has(Number(x.fileId))?'checked':'')+' style="display:inline;width:auto;margin-right:8px" onchange="toggleTgFile(this)"><strong>'+tgEsc(x.name)+'</strong><small>'+((Number(x.size)||0)/1048576).toFixed(1)+' MB</small></span><span class="pill">VIDEO</span></label>').join('');
-  box.insertAdjacentHTML('beforeend',rows);
-  oldestTelegramMessageId=Number(result.nextFromMessageId)||0;
-  if(result.hasMore&&oldestTelegramMessageId){box.insertAdjacentHTML('beforeend','<button id="loadOlderTelegram" class="secondary" onclick="loadOlderTelegramMessages()">LOAD OLDER POSTS</button>');}
-  else box.insertAdjacentHTML('beforeend','<div class="muted">End of available posts.</div>');
- }catch(e){if(!append)box.innerHTML='';box.insertAdjacentHTML('beforeend','<div class="muted">Could not load messages: '+tgEsc(e.message)+'</div>');}
-}
-async function loadOlderTelegramMessages(){if(activeTelegramChatId&&oldestTelegramMessageId)await loadTelegramMessages(activeTelegramChatId,activeTelegramChatTitle,oldestTelegramMessageId,true);}
-function toggleTgFile(input){const id=Number(input.dataset.fileId);if(input.checked)tgSelected.set(id,input.dataset.name);else tgSelected.delete(id);document.getElementById('tgDownload').disabled=tgSelected.size===0;}
-async function downloadTelegramSelected(){const btn=document.getElementById('tgDownload');btn.disabled=true;for(const [id,name] of tgSelected){try{await tgFetch('/telegram/download?file_id='+id+'&name='+encodeURIComponent(name));}catch(e){alert('Could not queue '+name+': '+e.message);}}tgSelected.clear();document.querySelectorAll('#tgMessages input[type=checkbox]').forEach(x=>x.checked=false);await loadTelegram();btn.disabled=true;}
-function renderTgQueue(items){const box=document.getElementById('tgQueue');box.innerHTML=items.length?'<h2>TV download queue</h2>'+items.map(x=>'<div class="item"><strong>'+tgEsc(x.name||('Telegram file '+x.fileId))+'</strong><div>'+tgEsc(x.status)+'</div></div>').join(''):'<div class="muted">No Telegram downloads queued.</div>';}
-async function pollTelegramQueue(){
- try{const s=await tgFetch('/telegram/status');renderTgQueue(s.downloads||[]);
- const statusBox=document.getElementById('tgStatus');
- if(!s.connected&&s.state)statusBox.textContent=s.state+(s.error?' · '+s.error:'');
- }catch(e){/* Keep the last known queue visible during brief Wi-Fi interruptions. */}
-}
-setInterval(()=>{if(token)pollTelegramQueue();},3000);
-loadTelegram();
+    private fun savedSources(): JSONArray {
+        val raw = context.getSharedPreferences("az_cinema_sources", Context.MODE_PRIVATE).getString("chat_ids", "[]") ?: "[]"
+        return try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+    }
 
+    private fun catalogueJson(): String {
+        val saved = savedSources()
+        val chats = JSONArray(telegram.chatsJson())
+        val titles = HashMap<Long, String>()
+        for (i in 0 until chats.length()) { val chat = chats.getJSONObject(i); titles[chat.optLong("id")] = chat.optString("title", "Telegram source") }
+        val result = JSONArray()
+        for (i in 0 until saved.length()) {
+            val chatId = saved.optLong(i)
+            if (chatId == 0L) continue
+            val items = JSONObject(telegram.messagesJson(chatId)).optJSONArray("items") ?: JSONArray()
+            for (j in 0 until items.length()) {
+                val item = items.getJSONObject(j)
+                item.put("chatId", chatId).put("source", titles[chatId] ?: "Telegram source")
+                result.put(item)
+            }
+        }
+        return JSONObject().put("items", result).put("sourceCount", saved.length()).toString()
+    }
+
+    private fun companionPage(): String = """
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#08090d"><title>AZ CINEMA</title>
+<style>
+:root{color-scheme:dark;--muted:#a5aaba;--line:#2a2e3a}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% -10%,#382252,transparent 40%),#08090d;color:#f8f7fb;font:15px/1.45 -apple-system,BlinkMacSystemFont,Arial}header{position:sticky;top:0;padding:calc(16px + env(safe-area-inset-top)) 18px 14px;background:#090a0eee;backdrop-filter:blur(18px);border-bottom:1px solid #292d38;z-index:4}.brand{font-size:24px;font-weight:950;letter-spacing:2px}.brand span{color:#b88aff}.sub,.muted{color:var(--muted);font-size:12px}main{max-width:800px;margin:auto;padding:16px}.hero{padding:23px 18px;border-radius:18px;background:linear-gradient(115deg,#2a1b40,#172033);border:1px solid #4b3862;margin-bottom:16px}.hero h1{font-size:30px;line-height:1.05;margin:9px 0}.eyebrow{font-size:10px;letter-spacing:2px;color:#c8a6ff;font-weight:900}.panel{background:linear-gradient(145deg,#181c27,#10131b);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}h2{font-size:18px;margin:0 0 8px}.tabs{display:flex;gap:8px;margin:14px 0}.tabs button{flex:1}.tab,button{border:0;border-radius:12px;padding:13px;background:linear-gradient(100deg,#8955d0,#5e72df);color:white;font-weight:850}.tab{background:#202431;border:1px solid #3c4150}.tab.active{background:#38244f;border-color:#a875e5}button{width:100%;margin-top:10px}button:disabled{opacity:.4}.row{display:flex;gap:10px;align-items:center;padding:12px 0;border-top:1px solid #2b303c}.row input{width:19px;height:19px;accent-color:#a970ff}.row strong{font-size:13px}.row small{display:block;color:#9da5b5;font-size:11px}.movie{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #2b303c}.poster{width:56px;height:70px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(145deg,#4a2b63,#1c3151);color:#d8bcff;font-size:20px}.movie div:last-child{flex:1}.hidden{display:none}.empty{text-align:center;padding:20px 4px;color:#a5aaba;font-size:13px}
+</style></head><body><header><div class="brand">AZ <span>CINEMA</span></div><div class="sub">ANOTHER ZONE · YOUR STREAMING LIBRARY</div></header><main>
+<div class="hero"><div class="eyebrow">YOUR CINEMA, YOUR CONTROL</div><h1>Choose what lands<br>on your TV.</h1><p class="muted">Select Telegram sources, save your list, then browse a separate movie catalogue. Your phone never downloads or uploads movie files.</p><div id="connection" class="muted">Checking TV and Telegram connection…</div></div>
+<div class="tabs"><button class="tab active" id="tabSources" onclick="tab('sources')">SOURCES</button><button class="tab" id="tabMovies" onclick="tab('movies')">MOVIE CATALOGUE</button></div>
+<section id="sources" class="panel"><div class="eyebrow">01 · SOURCE MANAGER</div><h2>Choose channels, groups, chats & bots</h2><p class="muted">Save the sources AZ CINEMA should monitor. Edit this list whenever you want.</p><div id="sourceList" class="empty">Loading Telegram…</div><button onclick="saveSources()">SAVE MY SOURCES</button><p id="sourceNote" class="muted"></p></section>
+<section id="movies" class="panel hidden"><div class="eyebrow">02 · DOWNLOAD CATALOGUE</div><h2>Available movies & episodes</h2><p class="muted">A separate catalogue built from your saved Telegram sources.</p><button class="tab" onclick="loadCatalogue()">REFRESH CATALOGUE</button><div id="movieList" class="empty">Save your sources first.</div><button id="downloadBtn" onclick="downloadSelected()" disabled>DOWNLOAD SELECTED TO TV</button><p id="movieNote" class="muted"></p></section>
+<section class="panel"><div class="eyebrow">03 · TV DOWNLOADS</div><h2>Download status</h2><div id="queue" class="muted">No downloads yet.</div></section></main>
+<script>
+const token=new URLSearchParams(location.search).get('token');let chats=[],saved=new Set(),items=[],selected=new Set();
+async function api(p){let r=await fetch(p+(p.includes('?')?'&':'?')+'token='+encodeURIComponent(token));let t=await r.text();if(!r.ok)throw Error(t);return JSON.parse(t)}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function tab(v){for(let id of ['sources','movies'])document.getElementById(id).classList.toggle('hidden',id!==v);document.getElementById('tabSources').classList.toggle('active',v==='sources');document.getElementById('tabMovies').classList.toggle('active',v==='movies');if(v==='movies')loadCatalogue()}
+async function init(){try{let s=await api('/telegram/status');document.getElementById('connection').textContent=s.connected?'● TV online · Telegram connected':'● TV online · '+s.state;if(!s.connected){document.getElementById('sourceList').textContent='Connect Telegram on the TV first.';return}chats=await api('/telegram/chats');saved=new Set((await api('/sources')).map(Number));renderSources();renderQueue(s.downloads||[])}catch(e){document.getElementById('connection').textContent='TV connection failed: '+e.message}}
+function renderSources(){document.getElementById('sourceList').innerHTML=chats.map(c=>'<label class="row"><input type="checkbox" data-id="'+Number(c.id)+'" '+(saved.has(Number(c.id))?'checked':'')+'><span><strong>'+esc(c.title)+'</strong><small>'+esc(c.type||'Telegram source')+'</small></span></label>').join('')||'No Telegram sources found.'}
+async function saveSources(){let ids=[...document.querySelectorAll('#sourceList input:checked')].map(x=>x.dataset.id);try{let r=await api('/sources/save?ids='+encodeURIComponent(ids.join(',')));saved=new Set(ids.map(Number));document.getElementById('sourceNote').textContent='Saved '+r.count+' sources. Opening your catalogue…';tab('movies')}catch(e){document.getElementById('sourceNote').textContent=e.message}}
+async function loadCatalogue(){let box=document.getElementById('movieList');box.textContent='Building your catalogue…';selected.clear();document.getElementById('downloadBtn').disabled=true;try{let r=await api('/catalogue');items=r.items||[];box.innerHTML=items.length?items.map((x,i)=>'<label class="movie"><input type="checkbox" data-i="'+i+'" onchange="toggleItem(this)"><span class="poster">▶</span><span><strong>'+esc(x.name)+'</strong><small class="muted">'+esc(x.source)+' · '+(Number(x.size)/1048576).toFixed(1)+' MB</small></span></label>').join(''):'<div class="empty">No video posts found in your saved sources yet.</div>'}catch(e){box.textContent=e.message}}
+function toggleItem(el){let i=Number(el.dataset.i);el.checked?selected.add(i):selected.delete(i);document.getElementById('downloadBtn').disabled=!selected.size}
+async function downloadSelected(){let n=0;for(let i of selected){let x=items[i];try{await api('/telegram/download?file_id='+x.fileId+'&name='+encodeURIComponent(x.name));n++}catch(e){document.getElementById('movieNote').textContent=e.message}}selected.clear();document.getElementById('movieNote').textContent=n+' item(s) sent to your TV.';document.getElementById('downloadBtn').disabled=true;refreshQueue()}
+function renderQueue(a){document.getElementById('queue').innerHTML=a.length?a.map(x=>'<div class="row"><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.status)+'</small></span></div>').join(''):'No downloads yet.'}
+async function refreshQueue(){try{let s=await api('/telegram/status');renderQueue(s.downloads||[])}catch(e){}}
+setInterval(refreshQueue,3000);init();
 </script></body></html>
 """.trimIndent()
+
 }
