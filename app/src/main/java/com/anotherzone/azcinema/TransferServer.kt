@@ -141,7 +141,13 @@ async function loadTelegramMessages(chatId,title,fromMessageId=0,append=false){
   const items=result.items||[];
   if(!append)box.innerHTML='<h2>'+tgEsc(title)+'</h2>';
   const oldButton=document.getElementById('loadOlderTelegram');if(oldButton)oldButton.remove();
-  if(!items.length){box.insertAdjacentHTML('beforeend','<div class="muted">'+(append?'No older video posts found.':'No video or video-file messages found in this chat.')+'</div>');return;}
+  if(!items.length){
+   box.insertAdjacentHTML('beforeend','<div class="muted">'+(append?'No older video posts in this batch.':'No videos in this batch yet.')+'</div>');
+   oldestTelegramMessageId=Number(result.nextFromMessageId)||0;
+   if(result.hasMore&&oldestTelegramMessageId)box.insertAdjacentHTML('beforeend','<button id="loadOlderTelegram" class="secondary" onclick="loadOlderTelegramMessages()">LOAD OLDER POSTS</button>');
+   else box.insertAdjacentHTML('beforeend','<div class="muted">End of available posts.</div>');
+   return;
+  }
   const rows=items.map(x=>'<label class="source"><span><input type="checkbox" data-file-id="'+Number(x.fileId)+'" data-name="'+tgEsc(x.name)+'" '+(tgSelected.has(Number(x.fileId))?'checked':'')+' style="display:inline;width:auto;margin-right:8px" onchange="toggleTgFile(this)"><strong>'+tgEsc(x.name)+'</strong><small>'+((Number(x.size)||0)/1048576).toFixed(1)+' MB</small></span><span class="pill">VIDEO</span></label>').join('');
   box.insertAdjacentHTML('beforeend',rows);
   oldestTelegramMessageId=Number(result.nextFromMessageId)||0;
