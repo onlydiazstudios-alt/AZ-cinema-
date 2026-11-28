@@ -21,7 +21,6 @@ class TransferServer(private val context: Context) : NanoHTTPD("0.0.0.0", 8765) 
         return when {
             session.method == Method.GET && (session.uri == "/" || session.uri == "/index.html" || session.uri == "/companion") ->
                 newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", companionPage())
-            session.method == Method.POST && session.uri == "/upload" -> receive(session)
             session.method == Method.GET && session.uri == "/telegram/status" -> json(telegram.statusJson())
             session.method == Method.GET && session.uri == "/telegram/chats" -> json(telegram.chatsJson())
             session.method == Method.GET && session.uri == "/telegram/messages" -> {
@@ -93,7 +92,7 @@ footer{color:#887d96;text-align:center;font-size:12px;padding:22px}
 <header><div class="brand">AZ <span>CINEMA</span></div><div class="sub">MOBILE COMPANION · ANOTHER ZONE</div></header>
 <main>
 <div class="status"><span class="dot"></span> Connected to your AZ CINEMA TV</div>
-<h1>Your downloads.<br>Your cinema.</h1><p class="muted">Choose videos on your iPhone and send them directly to the TV. The TV keeps its own copy and sorts episode files automatically.</p>
+<h1>Your downloads.<br>Your cinema.</h1><p class="muted">Browse Telegram on your iPhone, select videos and queue them for direct download by your TV. The phone does not download or store the movies.</p>
 <section class="panel">
 <div class="kicker">01 · TELEGRAM ACCOUNT</div><h2>Your chats, channels and bots</h2>
 <div id="tgStatus" class="muted">Checking the Telegram connection…</div>
@@ -105,28 +104,17 @@ footer{color:#887d96;text-align:center;font-size:12px;padding:22px}
 <div id="tgQueue" class="queue"></div>
 </section>
 <section class="panel">
-<div class="kicker">02 · CHOOSE DOWNLOADS</div><h2>Select videos from your iPhone</h2>
-<p class="muted">For now, save the Telegram videos to the iPhone Files app, then select them here. You can select multiple files, including MKV videos.</p>
-<label class="filepick" for="files">CHOOSE DOWNLOADS</label><input id="files" type="file" accept="video/*,.mkv,.avi,.mov,.webm,.ts" multiple>
-<div id="selected" class="muted" style="margin-top:10px">No videos selected</div>
-<button id="send" onclick="sendFiles()" disabled>DOWNLOAD & UPLOAD TO TV</button>
+<div class="kicker">02 · TV DOWNLOAD QUEUE</div><h2>Downloading on your TV</h2><p class="muted">Your TV downloads selected Telegram videos directly. Keep the TV on and both devices on the same Wi-Fi network.</p><div id="queue" class="queue"><div class="muted">Your transfer queue is empty.</div></div>
 </section>
 <section class="panel">
-<div class="kicker">03 · TRANSFER QUEUE</div><h2>Sending to your TV</h2><p class="muted">Keep this page open and your iPhone connected to the same Wi-Fi as the TV during transfers.</p><div id="queue" class="queue"><div class="muted">Your transfer queue is empty.</div></div>
-</section>
-<section class="panel">
-<div class="kicker">04 · YOUR TV LIBRARY</div><h2>Automatic organisation</h2>
+<div class="kicker">03 · YOUR TV LIBRARY</div><h2>Automatic organisation</h2>
 <div class="source"><strong>Movies</strong><span class="pill">Movies/</span></div>
 <div class="source"><strong>TV Shows</strong><span class="pill">Show / Season / Episode</span></div>
 <p class="muted">Filenames containing S01E01-style episode numbers are sorted into the matching show and season. Other videos go into Movies. The TV stores the files independently of your phone.</p>
 </section>
 </main><footer>ANOTHER ZONE · DIAZ DIMENSION · 707</footer>
 <script>
-const params=new URLSearchParams(location.search);const token=params.get('token');const picker=document.getElementById('files');const sendButton=document.getElementById('send');let selected=[];
-picker.addEventListener('change',()=>{selected=[...picker.files];document.getElementById('selected').textContent=selected.length?selected.length+' file(s) selected · '+selected.map(f=>f.name).join(', '):'No videos selected';sendButton.disabled=!selected.length;});
-function addQueue(name,status,percent){const el=document.createElement('div');el.className='item';const label=document.createElement('div');label.textContent=name+' — '+status;const track=document.createElement('div');track.className='track';const fill=document.createElement('div');fill.className='fill';fill.style.width=percent+'%';track.append(fill);el.append(label,track);document.getElementById('queue').append(el);return {label,fill};}
-function sendOne(file){return new Promise((resolve,reject)=>{const ui=addQueue(file.name,'Waiting',0);const xhr=new XMLHttpRequest();xhr.open('POST','/upload?token='+encodeURIComponent(token));xhr.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);ui.label.textContent=file.name+' — Uploading '+p+'%';ui.fill.style.width=p+'%';}};xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300){ui.label.textContent=file.name+' — Saved on TV';ui.fill.style.width='100%';resolve();}else{ui.label.textContent=file.name+' — Failed: '+xhr.responseText;reject(new Error(xhr.responseText||'Upload failed'));}};xhr.onerror=()=>{ui.label.textContent=file.name+' — Network error';reject(new Error('Network error'));};const form=new FormData();form.append('file',file);form.append('name',file.name);xhr.send(form);});}
-async function sendFiles(){if(!token){alert('Pairing token is missing. Reopen the TV pairing link.');return;}sendButton.disabled=true;let completed=0;for(const f of selected){try{await sendOne(f);completed++;}catch(e){alert('Transfer stopped after '+completed+' file(s). '+e.message);sendButton.disabled=false;return;}}document.getElementById('selected').textContent='Finished: '+completed+' video(s) saved on your TV.';picker.value='';selected=[];sendButton.disabled=true;}
+const params=new URLSearchParams(location.search);const token=params.get("token");
 const tgSelected=new Map();
 async function tgFetch(path){const response=await fetch(path+(path.includes('?')?'&':'?')+'token='+encodeURIComponent(token));const body=await response.text();if(!response.ok)throw new Error(body||'Telegram request failed');return JSON.parse(body);}
 function tgEsc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -166,6 +154,7 @@ async function pollTelegramQueue(){
  }catch(e){/* Keep the last known queue visible during brief Wi-Fi interruptions. */}
 }
 setInterval(()=>{if(token)pollTelegramQueue();},3000);
+loadTelegram();
 
 </script></body></html>
 """.trimIndent()
