@@ -242,28 +242,35 @@ class TelegramManager private constructor(context: Context) {
         val response = request("GetChatHistory", mapOf(
             "chatId" to chatId,
             "fromMessageId" to fromMessageId,
-            "offset" to 0,
+            "offset" to if (fromMessageId == 0L) 0 else -1,
             "limit" to 100,
             "onlyLocal" to false
         ))
         val messages = field(response, "messages") as? Array<*> ?: emptyArray<Any>()
         val list = JSONArray()
+        var nextFromMessageId = 0L
         messages.forEach { item ->
             if (item == null) return@forEach
+            val messageId = (field(item, "id") as? Number)?.toLong() ?: 0L
+            if (messageId > 0L) nextFromMessageId = messageId
             val content = field(item, "content") ?: return@forEach
             val extracted = extractMedia(content) ?: return@forEach
             val file = extracted.first
-            val name = extracted.second.ifBlank { "telegram-video-${field(item, "id")}.mp4" }
+            val name = extracted.second.ifBlank { "telegram-video-$messageId.mp4" }
             val fileId = (field(file, "id") as? Number)?.toInt() ?: return@forEach
             val size = (field(file, "size") as? Number)?.toLong() ?: 0L
             list.put(JSONObject()
-                .put("messageId", (field(item, "id") as? Number)?.toLong() ?: 0L)
+                .put("messageId", messageId)
                 .put("fileId", fileId)
                 .put("name", name)
                 .put("size", size)
                 .put("date", (field(item, "date") as? Number)?.toLong() ?: 0L))
         }
-        return list.toString()
+        return JSONObject()
+            .put("items", list)
+            .put("nextFromMessageId", nextFromMessageId)
+            .put("hasMore", messages.size >= 100)
+            .toString()
     }
 
     private fun extractMedia(content: Any): Pair<Any, String>? {
