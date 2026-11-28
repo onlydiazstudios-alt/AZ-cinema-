@@ -211,27 +211,32 @@ class TelegramManager private constructor(context: Context) {
 
     fun chatsJson(): String {
         if (!ready) return JSONArray().toString()
-        val chatList = Class.forName("org.drinkless.tdlib.TdApi\$ChatListMain").getDeclaredConstructor().newInstance()
-        val response = request("GetChats", mapOf("chatList" to chatList, "limit" to 100))
-        val ids = field(response, "chatIds")
-        val list = JSONArray()
-        val values: List<Long> = when (ids) {
-            is LongArray -> ids.toList()
-            is Array<*> -> ids.mapNotNull { (it as? Number)?.toLong() }
-            else -> emptyList()
+        val ids = LinkedHashSet<Long>()
+        listOf("ChatListMain", "ChatListArchive").forEach { listName ->
+            try {
+                val chatList = Class.forName("org.drinkless.tdlib.TdApi\$$listName").getDeclaredConstructor().newInstance()
+                val response = request("GetChats", mapOf("chatList" to chatList, "limit" to 200))
+                when (val chatIds = field(response, "chatIds")) {
+                    is LongArray -> chatIds.forEach { ids.add(it) }
+                    is Array<*> -> chatIds.mapNotNull { (it as? Number)?.toLong() }.forEach { ids.add(it) }
+                }
+            } catch (e: Exception) {
+                lastError = "Could not load $listName: ${e.message ?: "Telegram error"}"
+            }
         }
-        values.forEach { id ->
+        val list = JSONArray()
+        ids.forEach { id ->
             try {
                 val chat = request("GetChat", mapOf("chatId" to id))
+                val type = field(chat, "type")
                 list.put(JSONObject()
                     .put("id", id)
                     .put("title", field(chat, "title")?.toString().orEmpty())
-                    .put("type", field(field(chat, "type"), "javaClass")?.toString() ?: field(chat, "type")?.javaClass?.simpleName.orEmpty()))
+                    .put("type", type?.javaClass?.simpleName.orEmpty()))
             } catch (_: Exception) { }
         }
         return list.toString()
     }
-
     fun messagesJson(chatId: Long, fromMessageId: Long = 0): String {
         require(ready) { "Connect Telegram first" }
         val response = request("GetChatHistory", mapOf(
