@@ -26,6 +26,7 @@ class TelegramManager private constructor(context: Context) {
     private val app = context.applicationContext
     private val executor = Executors.newSingleThreadExecutor()
     private val downloadStates = ConcurrentHashMap<Int, String>()
+    private val downloadNames = ConcurrentHashMap<Int, String>()
     @Volatile private var client: Client? = null
     @Volatile private var state = "Starting Telegram…"
     @Volatile private var qrLink = ""
@@ -299,7 +300,10 @@ class TelegramManager private constructor(context: Context) {
     fun enqueueDownload(fileId: Int, originalName: String): String {
         require(ready) { "Connect Telegram first" }
         require(fileId > 0) { "Invalid Telegram file" }
-        if (downloadStates[fileId] == "Downloading" || downloadStates[fileId] == "Saved") return "Already queued"
+        val existing = downloadStates[fileId]
+        if (existing == "Queued" || existing == "Downloading" || existing?.startsWith("Downloading ") == true ||
+            existing == "Downloaded; saving to library" || existing == "Saved") return "Already queued"
+        downloadNames[fileId] = safeName(originalName)
         downloadStates[fileId] = "Queued"
         executor.execute {
             try {
@@ -346,7 +350,7 @@ class TelegramManager private constructor(context: Context) {
     private fun downloadsJsonArray(): JSONArray {
         val array = JSONArray()
         downloadStates.entries.sortedBy { it.key }.forEach { (id, status) ->
-            array.put(JSONObject().put("fileId", id).put("status", status))
+            array.put(JSONObject().put("fileId", id).put("name", downloadNames[id] ?: "Telegram video").put("status", status))
         }
         return array
     }
