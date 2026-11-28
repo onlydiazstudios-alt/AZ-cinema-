@@ -136,7 +136,13 @@ async function loadTelegramMessages(chatId,title){const box=document.getElementB
 function toggleTgFile(input){const id=Number(input.dataset.fileId);if(input.checked)tgSelected.set(id,input.dataset.name);else tgSelected.delete(id);document.getElementById('tgDownload').disabled=tgSelected.size===0;}
 async function downloadTelegramSelected(){const btn=document.getElementById('tgDownload');btn.disabled=true;for(const [id,name] of tgSelected){try{await tgFetch('/telegram/download?file_id='+id+'&name='+encodeURIComponent(name));}catch(e){alert('Could not queue '+name+': '+e.message);}}tgSelected.clear();document.querySelectorAll('#tgMessages input[type=checkbox]').forEach(x=>x.checked=false);await loadTelegram();btn.disabled=true;}
 function renderTgQueue(items){const box=document.getElementById('tgQueue');box.innerHTML=items.length?'<h2>TV download queue</h2>'+items.map(x=>'<div class="item">File '+x.fileId+' — '+tgEsc(x.status)+'</div>').join(''):'<div class="muted">No Telegram downloads queued.</div>';}
-setInterval(()=>{if(token)loadTelegram();},7000);
+async function pollTelegramQueue(){
+ try{const s=await tgFetch('/telegram/status');renderTgQueue(s.downloads||[]);
+ const statusBox=document.getElementById('tgStatus');
+ if(!s.connected&&s.state)statusBox.textContent=s.state+(s.error?' · '+s.error:'');
+ }catch(e){/* Keep the last known queue visible during brief Wi-Fi interruptions. */}
+}
+setInterval(()=>{if(token)pollTelegramQueue();},3000);
 
 </script></body></html>
 """.trimIndent()
