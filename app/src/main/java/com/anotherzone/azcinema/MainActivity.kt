@@ -196,8 +196,19 @@ class MainActivity : Activity() {
         fun localIp(): String {
             try {
                 val interfaces = Collections.list(NetworkInterface.getNetworkInterfaces())
-                for (intf in interfaces) for (addr in Collections.list(intf.inetAddresses)) {
-                    if (!addr.isLoopbackAddress && addr.hostAddress?.contains(':') == false) return addr.hostAddress!!
+                    .filter { it.isUp && !it.isLoopback }
+                    .sortedBy { intf ->
+                        when (intf.name.lowercase()) {
+                            "wlan0", "wifi" -> 0
+                            "eth0", "ethernet" -> 1
+                            else -> 2
+                        }
+                    }
+                for (intf in interfaces) {
+                    val address = Collections.list(intf.inetAddresses).firstOrNull {
+                        !it.isLoopbackAddress && !it.isLinkLocalAddress && it.hostAddress?.contains(':') == false
+                    }
+                    if (address != null) return address.hostAddress!!
                 }
             } catch (_: Exception) { }
             return "TV-IP-NOT-FOUND"
