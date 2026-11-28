@@ -197,7 +197,7 @@ class TelegramManager private constructor(context: Context) {
 
     fun chatsJson(): String {
         if (!ready) return JSONArray().toString()
-        val chatList = Class.forName("org.drinkless.tdlib.TdApi\\$ChatListMain").getDeclaredConstructor().newInstance()
+        val chatList = Class.forName("org.drinkless.tdlib.TdApi\$ChatListMain").getDeclaredConstructor().newInstance()
         val response = request("GetChats", mapOf("chatList" to chatList, "limit" to 100))
         val ids = field(response, "chatIds")
         val list = JSONArray()
