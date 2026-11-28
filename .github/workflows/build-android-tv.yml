@@ -86,12 +86,12 @@ jobs:
             adb shell am start -n com.anotherzone.azcinema/.MainActivity
             sleep 15
             LOG="$(adb logcat -d -s AndroidRuntime:E libc:F DEBUG:F)"
-            printf '%s\\n' "$LOG"
-            if printf '%s\\n' "$LOG" | grep -E "FATAL EXCEPTION|UnsatisfiedLinkError|Mismatched TdApi.java|Fatal signal"; then
+            printf '%s\n' "$LOG"
+            if printf '%s\n' "$LOG" | grep -E "FATAL EXCEPTION|UnsatisfiedLinkError|Mismatched TdApi.java|Fatal signal"; then
               echo "Android runtime smoke test detected a fatal error."
               exit 1
             fi
-            PID="$(adb shell pidof com.anotherzone.azcinema | tr -d '\\r')"
+            PID="$(adb shell pidof com.anotherzone.azcinema | tr -d '\r')"
             test -n "$PID"
             echo "AZ CINEMA stayed running after launch (PID $PID)."
 
