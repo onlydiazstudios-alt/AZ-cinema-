@@ -14,7 +14,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Ubuntu 24.04 has a stable KVM/emulator toolchain for the Android smoke test.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -72,28 +73,44 @@ jobs:
             echo "Verified TDLib native library for $abi"
           done
 
+      # This is a required gate. If the emulator cannot boot or the app crashes,
+      # the workflow stops here and no broken APK is published as latest.
       - name: Android emulator launch smoke test
-        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 29
           arch: x86_64
-          target: default
+          target: google_apis
+          profile: tv_1080p
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           script: |
             set -euo pipefail
+            adb wait-for-device
+            for attempt in $(seq 1 120); do
+              BOOTED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
+              [ "$BOOTED" = "1" ] && break
+              sleep 5
+            done
+            [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb logcat -c
-            adb shell am start -n com.anotherzone.azcinema/.MainActivity
-            sleep 15
+            adb shell am force-stop com.anotherzone.azcinema || true
+            adb shell am start -W -n com.anotherzone.azcinema/.MainActivity
+            sleep 20
             LOG="$(adb logcat -d -s AndroidRuntime:E libc:F DEBUG:F)"
             printf '%s\n' "$LOG"
-            if printf '%s\n' "$LOG" | grep -E "FATAL EXCEPTION|UnsatisfiedLinkError|Mismatched TdApi.java|Fatal signal"; then
+            if printf '%s\n' "$LOG" | grep -E "FATAL EXCEPTION|UnsatisfiedLinkError|Mismatched TdApi.java|Fatal signal|SIGSEGV"; then
               echo "Android runtime smoke test detected a fatal error."
               exit 1
             fi
             PID="$(adb shell pidof com.anotherzone.azcinema | tr -d '\r')"
-            test -n "$PID"
+            if [ -z "$PID" ]; then
+              echo "AZ CINEMA process is not running after launch."
+              adb logcat -d -t 500
+              exit 1
+            fi
             echo "AZ CINEMA stayed running after launch (PID $PID)."
 
       - name: Upload APK artifact
@@ -111,7 +128,7 @@ jobs:
           body: |
             Automatically versioned, persistently signed Android TV APK.
             GitHub Actions build number: ${{ github.run_number }}.
-            Use the in-app GitHub Update screen to install this release.
+            Launch-tested on the Android emulator before publishing.
           files: app/build/outputs/apk/debug/app-debug.apk
           overwrite_files: true
           fail_on_unmatched_files: true
