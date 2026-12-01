@@ -28,12 +28,11 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Build and display the TV interface before starting background services.
+        // A Telegram/TDLib or local-server startup problem must not prevent the cinema UI
+        // from opening on the TV.
         telegramManager = TelegramManager.get(this)
-        telegramManager.start()
         transferServer = TransferServer(this)
-        try { transferServer.start() } catch (e: Exception) {
-            android.widget.Toast.makeText(this, "Phone transfer server could not start: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
-        }
         web = WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
@@ -47,6 +46,19 @@ class MainActivity : Activity() {
         if (savedInstanceState == null) web.loadUrl("file:///android_asset/index.html")
         else web.restoreState(savedInstanceState)
         web.requestFocus()
+
+        Thread({
+            try {
+                telegramManager.start()
+            } catch (t: Throwable) {
+                android.util.Log.e("AZCINEMA_STARTUP", "Telegram service failed to start", t)
+            }
+            try {
+                transferServer.start()
+            } catch (t: Throwable) {
+                android.util.Log.e("AZCINEMA_STARTUP", "Phone transfer server failed to start", t)
+            }
+        }, "AZ-Cinema-Services").start()
     }
 
     inner class AZBridge {
