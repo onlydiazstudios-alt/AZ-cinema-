@@ -78,8 +78,30 @@ function telegramPhoneLogin(){try{bridge().submitTelegramPhone(document.getEleme
 function telegramCodeLogin(){try{bridge().submitTelegramCode(document.getElementById('telegramCode').value.trim());refreshTelegramLogin();}catch(e){alert('Telegram code was not accepted: '+e.message);}}
 function telegramPasswordLogin(){try{bridge().submitTelegramPassword(document.getElementById('telegramPassword').value);refreshTelegramLogin();}catch(e){alert('Telegram password was not accepted: '+e.message);}}
 setInterval(refreshTelegramLogin,4000);
-const searchBox=document.getElementById('search');searchBox.addEventListener('pointerdown',()=>searchBox.focus());searchBox.addEventListener('click',()=>searchBox.focus());
+// TV-safe text entry: fields stay read-only while navigating. The on-screen
+// keyboard is enabled only after the user explicitly selects a field.
+document.querySelectorAll('input').forEach(input=>{
+  input.readOnly=true;
+  input.setAttribute('aria-readonly','true');
+  input.addEventListener('click',()=>{
+    if(input.dataset.keyboardActive==='true')return;
+    input.blur();
+    input.readOnly=false;
+    input.dataset.keyboardActive='true';
+    input.setAttribute('aria-readonly','false');
+    setTimeout(()=>{input.focus();},0);
+  });
+  input.addEventListener('blur',()=>{
+    setTimeout(()=>{
+      if(document.activeElement!==input){
+        input.readOnly=true;
+        input.dataset.keyboardActive='false';
+        input.setAttribute('aria-readonly','true');
+      }
+    },120);
+  });
+});
+const searchBox=document.getElementById('search');
 searchBox.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.moviecard,.showfolder,.episode').forEach(el=>{el.hidden=!!q&&!el.innerText.toLowerCase().includes(q)&&!(el.dataset.search||'').includes(q)});document.querySelectorAll('#catalogue .card').forEach(el=>el.hidden=!!q&&!el.innerText.toLowerCase().includes(q))});
-document.addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement.tagName!=='INPUT'){e.preventDefault();document.getElementById('search').focus()}});
 setTimeout(refresh,600);
 </script></body></html>
