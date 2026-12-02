@@ -82,17 +82,36 @@ class TelegramManager private constructor(context: Context) {
                         ))
                     }
                     "AuthorizationStateWaitPhoneNumber" -> {
-                        state = "Waiting for Telegram QR login"
+                        qrLink = ""
+                        lastError = ""
+                        state = "Preparing Telegram QR login…"
                         sendAsync("RequestQrCodeAuthentication", mapOf("otherUserIds" to longArrayOf()))
                     }
                     "AuthorizationStateWaitOtherDeviceConfirmation" -> {
                         qrLink = field(auth, "link")?.toString().orEmpty()
+                        lastError = ""
                         state = "Scan the QR code using Telegram on your phone"
                     }
-                    "AuthorizationStateWaitCode" -> state = "Telegram sent a login code"
-                    "AuthorizationStateWaitPassword" -> state = "Telegram two-step verification required"
-                    "AuthorizationStateWaitEmailAddress" -> state = "Telegram email verification required"
-                    "AuthorizationStateWaitEmailCode" -> state = "Telegram email code required"
+                    "AuthorizationStateWaitCode" -> {
+                        qrLink = ""
+                        state = "Telegram sent a login code"
+                    }
+                    "AuthorizationStateWaitPassword" -> {
+                        qrLink = ""
+                        state = "Telegram two-step verification required"
+                    }
+                    "AuthorizationStateWaitEmailAddress" -> {
+                        qrLink = ""
+                        state = "Telegram email verification required"
+                    }
+                    "AuthorizationStateWaitEmailCode" -> {
+                        qrLink = ""
+                        state = "Telegram email code required"
+                    }
+                    "AuthorizationStateWaitRegistration" -> {
+                        qrLink = ""
+                        state = "Telegram account registration is required"
+                    }
                     "AuthorizationStateReady" -> {
                         ready = true
                         qrLink = ""
@@ -151,6 +170,7 @@ class TelegramManager private constructor(context: Context) {
             active.send(newFunction(name, values), Client.ResultHandler { result ->
                 if (result.javaClass.simpleName == "Error") {
                     lastError = "${field(result, "message") ?: "Telegram request failed"}"
+                    if (!ready) state = "Telegram login request failed"
                 }
             })
         } catch (e: Exception) {
@@ -191,22 +211,25 @@ class TelegramManager private constructor(context: Context) {
 
     fun submitPhone(phone: String): String {
         require(phone.matches(Regex("^\\+[0-9]{7,15}$"))) { "Enter the phone number in international format, for example +234…" }
-        sendAsync("SetAuthenticationPhoneNumber", mapOf("phoneNumber" to phone))
         state = "Requesting Telegram login code…"
+        lastError = ""
+        sendAsync("SetAuthenticationPhoneNumber", mapOf("phoneNumber" to phone))
         return statusJson()
     }
 
     fun submitCode(code: String): String {
         require(code.matches(Regex("^[0-9]{4,8}$"))) { "Enter the Telegram login code" }
-        sendAsync("CheckAuthenticationCode", mapOf("code" to code))
         state = "Checking Telegram login code…"
+        lastError = ""
+        sendAsync("CheckAuthenticationCode", mapOf("code" to code))
         return statusJson()
     }
 
     fun submitPassword(password: String): String {
         require(password.isNotBlank()) { "Enter your Telegram two-step verification password" }
-        sendAsync("CheckAuthenticationPassword", mapOf("password" to password))
         state = "Checking Telegram password…"
+        lastError = ""
+        sendAsync("CheckAuthenticationPassword", mapOf("password" to password))
         return statusJson()
     }
 

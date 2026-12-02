@@ -37,14 +37,21 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.telegram_hash }}
         run: |
           set -euo pipefail
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD TELEGRAM_API_ID TELEGRAM_API_HASH; do
             if [ -z "${!name}" ]; then
               echo "::error::Required signing secret $name is missing. Refusing to publish an unsigned APK."
               exit 1
             fi
           done
+          if ! [[ "$TELEGRAM_API_ID" =~ ^[0-9]+$ ]] || [ "$TELEGRAM_API_ID" -le 0 ]; then
+            echo "::error::TELEGRAM_API_ID must be a positive numeric Telegram API ID."
+            exit 1
+          fi
+          echo "Telegram API credentials are present."
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/az-cinema-release.jks
           chmod 600 app/az-cinema-release.jks
           keytool -list -keystore app/az-cinema-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null

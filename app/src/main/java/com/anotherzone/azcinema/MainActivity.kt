@@ -72,6 +72,9 @@ class MainActivity : Activity() {
         @JavascriptInterface fun getTransferUrl(): String = transferServer.transferUrl()
         @JavascriptInterface fun getTransferQrDataUrl(): String = createQrDataUrl(transferServer.transferUrl())
         @JavascriptInterface fun getTelegramStatusJson(): String = telegramManager.statusJson()
+        @JavascriptInterface fun submitTelegramPhone(phone: String): String = telegramManager.submitPhone(phone)
+        @JavascriptInterface fun submitTelegramCode(code: String): String = telegramManager.submitCode(code)
+        @JavascriptInterface fun submitTelegramPassword(password: String): String = telegramManager.submitPassword(password)
         @JavascriptInterface fun getTelegramQrDataUrl(): String = telegramManager.currentQrLink().takeIf { it.isNotBlank() }?.let { createQrDataUrl(it) }.orEmpty()
         @JavascriptInterface fun openTelegram() {
             runOnUiThread { startActivity(Intent(this@MainActivity, TelegramActivity::class.java)) }
