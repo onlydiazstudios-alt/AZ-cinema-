@@ -46,7 +46,13 @@ class TelegramManager private constructor(context: Context) {
         try {
             state = "Connecting to Telegram…"
             val created = Client.create(Client.ResultHandler { update ->
-                synchronized(initLock) { if (client == null) earlyUpdates.add(update) else handleUpdate(update) }
+                try {
+                    synchronized(initLock) { if (client == null) earlyUpdates.add(update) else handleUpdate(update) }
+                } catch (t: Throwable) {
+                    lastError = "${t.javaClass.name}: ${t.message ?: "no error message"}"
+                    state = "Telegram update processing failed"
+                    android.util.Log.e("AZCINEMA_TELEGRAM", "TDLib update handler failed", t)
+                }
             }, null, null)
             synchronized(initLock) {
                 client = created
@@ -257,7 +263,6 @@ class TelegramManager private constructor(context: Context) {
     } catch (_: Exception) { null }
 
     fun reportBridgeFailure(action: String, failure: Throwable): String {
-        ready = false
         lastError = "${failure.javaClass.name}: ${failure.message ?: "no error message"}"
         state = "Telegram $action failed"
         android.util.Log.e("AZCINEMA_TELEGRAM", "Telegram bridge action failed: $action", failure)
