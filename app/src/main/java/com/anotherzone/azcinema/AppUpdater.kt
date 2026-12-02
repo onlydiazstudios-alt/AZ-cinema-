@@ -32,12 +32,26 @@ class AppUpdater(private val activity: Activity) {
             show()
         }
         val mainHandler = Handler(Looper.getMainLooper())
+        val checkStartedAt = android.os.SystemClock.elapsedRealtime()
+        @Volatile var currentMessage = "STEP 1 OF 5 — Connecting to GitHub and searching for the latest AZ CINEMA release…"
+        @Volatile var currentPercent: Int? = null
+        val progressTicker = object : Runnable {
+            override fun run() {
+                if (activity.isFinishing || (Build.VERSION.SDK_INT >= 17 && activity.isDestroyed) || !progress.isShowing) return
+                val elapsed = (android.os.SystemClock.elapsedRealtime() - checkStartedAt) / 1000L
+                progress.setMessage("$currentMessage\\n\\nElapsed: ${formatDuration(elapsed)}")
+                mainHandler.postDelayed(this, 1000)
+            }
+        }
+        mainHandler.post(progressTicker)
 
         fun updateProgress(message: String, percent: Int? = null) {
+            currentMessage = message
+            currentPercent = percent
             mainHandler.post {
                 if (activity.isFinishing || (Build.VERSION.SDK_INT >= 17 && activity.isDestroyed)) return@post
                 if (!progress.isShowing) return@post
-                progress.setMessage(message)
+                progress.setMessage("$message\\n\\nElapsed: ${formatDuration((android.os.SystemClock.elapsedRealtime() - checkStartedAt) / 1000L)}")
                 progress.setIndeterminate(percent == null)
                 if (percent != null) progress.progress = percent.coerceIn(0, 100)
             }
@@ -45,6 +59,7 @@ class AppUpdater(private val activity: Activity) {
 
         fun closeProgress() {
             mainHandler.post {
+                mainHandler.removeCallbacks(progressTicker)
                 if (progress.isShowing) progress.dismiss()
             }
         }
@@ -114,6 +129,7 @@ class AppUpdater(private val activity: Activity) {
                     , if (totalBytes > 0) 0 else null)
 
                     var downloaded = 0L
+                    val downloadStartedAt = android.os.SystemClock.elapsedRealtime()
                     var lastUiUpdate = 0L
                     download.inputStream.use { input ->
                         apk!!.outputStream().buffered().use { output ->
@@ -128,7 +144,7 @@ class AppUpdater(private val activity: Activity) {
                                     lastUiUpdate = now
                                     if (totalBytes > 0) {
                                         val pct = ((downloaded * 100) / totalBytes).toInt().coerceIn(0, 100)
-                                        updateProgress("STEP 3 OF 5 — Downloading AZ CINEMA APK ($pct% · ${formatMb(downloaded)} MB of ${formatMb(totalBytes)} MB)…", pct)
+                                        updateProgress("STEP 3 OF 5 — Downloading AZ CINEMA APK ($pct% · ${formatMb(downloaded)} MB of ${formatMb(totalBytes)} MB${estimateRemaining(totalBytes, downloaded, downloadStartedAt)})…", pct)
                                     } else {
                                         updateProgress("STEP 3 OF 5 — Downloading AZ CINEMA APK (${formatMb(downloaded)} MB received)…")
                                     }
@@ -150,6 +166,7 @@ class AppUpdater(private val activity: Activity) {
                     val digest = MessageDigest.getInstance("SHA-256")
                     val total = apk!!.length()
                     var checked = 0L
+                    val verifyStartedAt = android.os.SystemClock.elapsedRealtime()
                     var lastUiUpdate = 0L
                     apk!!.inputStream().buffered().use { input ->
                         val buffer = ByteArray(128 * 1024)
@@ -162,7 +179,7 @@ class AppUpdater(private val activity: Activity) {
                             if (now - lastUiUpdate >= 350) {
                                 lastUiUpdate = now
                                 val pct = ((checked * 100) / total).toInt().coerceIn(0, 100)
-                                updateProgress("STEP 4 OF 5 — Verifying SHA-256 checksum ($pct% · ${formatMb(checked)} MB of ${formatMb(total)} MB)…", pct)
+                                updateProgress("STEP 4 OF 5 — Verifying SHA-256 checksum ($pct% · ${formatMb(checked)} MB of ${formatMb(total)} MB${estimateRemaining(total, checked, verifyStartedAt)})…", pct)
                             }
                         }
                     }
@@ -213,6 +230,22 @@ class AppUpdater(private val activity: Activity) {
 
     private fun formatMb(bytes: Long): String = String.format(Locale.US, "%.1f", bytes / (1024.0 * 1024.0))
 
+    private fun formatDuration(seconds: Long): String {
+        val minutes = seconds / 60
+        val remaining = seconds % 60
+        return if (minutes > 0) String.format(Locale.US, "%d min %02d sec", minutes, remaining)
+        else String.format(Locale.US, "%d sec", remaining)
+    }
+
+    private fun estimateRemaining(totalBytes: Long, completedBytes: Long, startedAt: Long): String {
+        if (totalBytes <= 0L || completedBytes <= 0L || completedBytes >= totalBytes) return ""
+        val elapsed = ((android.os.SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1L)) / 1000.0
+        val rate = completedBytes / elapsed
+        if (rate <= 0.0) return ""
+        val seconds = ((totalBytes - completedBytes) / rate).toLong()
+        return " · about ${formatDuration(seconds)} left"
+    }
+
     private fun install(apk: File) {
         if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
             activity.getSharedPreferences("azcinema_updates", Activity.MODE_PRIVATE)
@@ -247,6 +280,7 @@ class AppUpdater(private val activity: Activity) {
                 installer.openSession(sessionId).use { session ->
                     val total = apk.length().coerceAtLeast(1L)
                     var copied = 0L
+                    val installCopyStartedAt = android.os.SystemClock.elapsedRealtime()
                     var lastUiUpdate = 0L
                     apk.inputStream().buffered().use { input ->
                         session.openWrite("az-cinema-update.apk", 0, apk.length()).use { output ->
@@ -262,7 +296,7 @@ class AppUpdater(private val activity: Activity) {
                                     val pct = ((copied * 100) / total).toInt().coerceIn(0, 100)
                                     handler.post {
                                         if (progress.isShowing) {
-                                            progress.setMessage("STEP 5 OF 5 — Sending update to Android installer ($pct% · ${formatMb(copied)} MB of ${formatMb(total)} MB)…")
+                                            progress.setMessage("STEP 5 OF 5 — Sending update to Android installer ($pct% · ${formatMb(copied)} MB of ${formatMb(total)} MB${estimateRemaining(total, copied, installCopyStartedAt)})…")
                                             progress.progress = pct
                                         }
                                     }
