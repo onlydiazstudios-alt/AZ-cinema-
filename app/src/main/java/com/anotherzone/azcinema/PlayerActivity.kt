@@ -37,6 +37,7 @@ class PlayerActivity : Activity() {
     private var seeking = false
     @Volatile private var softwareFallbackTried = false
     private var resumeAfterStop = false
+    private var viewsAttached = false
     private val handler = Handler(Looper.getMainLooper())
 
     private val progressTask = object : Runnable {
@@ -177,6 +178,7 @@ class PlayerActivity : Activity() {
         libVlc = LibVLC(this, arrayListOf())
         player = MediaPlayer(libVlc).also { mp ->
             mp.attachViews(videoLayout, null, false, false)
+            viewsAttached = true
             mp.setEventListener(object : MediaPlayer.EventListener {
                 override fun onEvent(event: MediaPlayer.Event) {
                     when (event.type) {
@@ -327,7 +329,10 @@ class PlayerActivity : Activity() {
         val mp = player
         if (mp != null) {
             try {
-                mp.attachViews(videoLayout, null, false, false)
+                if (!viewsAttached) {
+                    mp.attachViews(videoLayout, null, false, false)
+                    viewsAttached = true
+                }
                 if (resumeAfterStop) mp.play()
                 resumeAfterStop = false
                 handler.removeCallbacks(progressTask)
@@ -346,7 +351,10 @@ class PlayerActivity : Activity() {
             resumeAfterStop = it.isPlaying
             try {
                 it.pause()
-                it.detachViews()
+                if (viewsAttached) {
+                    it.detachViews()
+                    viewsAttached = false
+                }
             } catch (e: Exception) {
                 android.util.Log.w("AZCINEMA_PLAYER", "Could not detach video surface cleanly", e)
             }
@@ -359,7 +367,8 @@ class PlayerActivity : Activity() {
         handler.removeCallbacks(hideTask)
         player?.let {
             try { it.stop() } catch (_: Exception) { }
-            try { it.detachViews() } catch (_: Exception) { }
+            if (viewsAttached) try { it.detachViews() } catch (_: Exception) { }
+            viewsAttached = false
             it.release()
         }
         player = null
