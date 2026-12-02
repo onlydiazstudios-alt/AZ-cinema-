@@ -50,8 +50,24 @@ class TelegramActivity : Activity() {
                     } else File(filesDir, "AZLibrary/Movies")
                     dir.mkdirs()
                     val name = downloadedName.ifBlank { "Telegram_" + java.lang.System.currentTimeMillis() + "_video" }
-                    val output = File(dir, name)
-                    connection.getInputStream().use { input -> FileOutputStream(output).use { stream -> input.copyTo(stream) } }
+                    val base = name.substringBeforeLast('.', name)
+                    val extension = name.substringAfterLast('.', "").takeIf { it.isNotBlank() }?.let { ".$it" }.orEmpty()
+                    var output = File(dir, name)
+                    var suffix = 1
+                    while (output.exists()) {
+                        output = File(dir, "${base}_$suffix$extension")
+                        suffix++
+                    }
+                    val partial = File(dir, output.name + ".part")
+                    try {
+                        connection.getInputStream().use { input ->
+                            FileOutputStream(partial, false).use { stream -> input.copyTo(stream) }
+                        }
+                        if (partial.length() <= 0L) throw IllegalStateException("Downloaded file is empty")
+                        if (!partial.renameTo(output)) throw IllegalStateException("Could not finalise downloaded file")
+                    } finally {
+                        if (partial.exists()) partial.delete()
+                    }
                     runOnUiThread { Toast.makeText(this, "Saved to AZ CINEMA: " + output.relativeTo(File(filesDir, "AZLibrary")).invariantSeparatorsPath, Toast.LENGTH_LONG).show() }
                 } catch (e: Exception) {
                     runOnUiThread { Toast.makeText(this, "Download failed: " + e.message, Toast.LENGTH_LONG).show() }
