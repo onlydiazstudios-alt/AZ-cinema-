@@ -33,8 +33,8 @@ class AppUpdater(private val activity: Activity) {
         }
         val mainHandler = Handler(Looper.getMainLooper())
         val checkStartedAt = android.os.SystemClock.elapsedRealtime()
-        @Volatile var currentMessage = "STEP 1 OF 5 — Connecting to GitHub and searching for the latest AZ CINEMA release…"
-        @Volatile var currentPercent: Int? = null
+        var currentMessage = "STEP 1 OF 5 — Connecting to GitHub and searching for the latest AZ CINEMA release…"
+        var currentPercent: Int? = null
         val progressTicker = object : Runnable {
             override fun run() {
                 if (activity.isFinishing || (Build.VERSION.SDK_INT >= 17 && activity.isDestroyed) || !progress.isShowing) return
