@@ -316,25 +316,45 @@ class TelegramManager private constructor(context: Context) {
                     "synchronous" to false
                 ))
                 var localPath = ""
+                var completed = false
+                var expectedSize = 0L
                 val deadline = System.currentTimeMillis() + 30L * 60L * 1000L
                 while (System.currentTimeMillis() < deadline) {
                     val file = request("GetFile", mapOf("fileId" to fileId), 30)
                     val local = field(file, "local")
-                    val complete = field(local, "isDownloadingCompleted") as? Boolean ?: false
+                    completed = field(local, "isDownloadingCompleted") as? Boolean ?: false
                     localPath = field(local, "path")?.toString().orEmpty()
-                    if (complete && localPath.isNotBlank() && File(localPath).isFile) break
+                    expectedSize = (field(file, "size") as? Number)?.toLong() ?: 0L
+                    if (completed && localPath.isNotBlank() && File(localPath).isFile) break
                     Thread.sleep(1200)
                 }
                 val source = File(localPath)
-                if (!source.isFile || source.length() <= 0) throw IllegalStateException("Telegram download did not finish")
+                if (!completed || !source.isFile || source.length() <= 0L ||
+                    (expectedSize > 0L && source.length() < expectedSize)) {
+                    throw IllegalStateException("Telegram download did not complete; incomplete file was not saved")
+                }
                 val clean = safeName(originalName)
                 val match = Regex("(?i)^(.+?)[ ._-]+S(\\d{1,2})E(\\d{1,3})").find(clean)
                 val destinationDir = if (match != null) {
                     val show = match.groupValues[1].replace(Regex("[._]+"), " ").trim().take(70).ifBlank { "Telegram Shows" }
                     File(app.filesDir, "AZLibrary/TV Shows/$show/Season ${match.groupValues[2].toInt()}").apply { mkdirs() }
                 } else File(app.filesDir, "AZLibrary/Movies").apply { mkdirs() }
-                val destination = File(destinationDir, "${System.currentTimeMillis()}_$clean")
-                FileInputStream(source).use { input -> FileOutputStream(destination).use { output -> input.copyTo(output) } }
+                val stem = clean.substringBeforeLast('.', clean)
+                val ext = clean.substringAfterLast('.', "").takeIf { it.isNotBlank() }?.let { ".$it" }.orEmpty()
+                var destination = File(destinationDir, "${System.currentTimeMillis()}_$clean")
+                var suffix = 1
+                while (destination.exists()) {
+                    destination = File(destinationDir, "${System.currentTimeMillis()}_${stem}_$suffix$ext")
+                    suffix++
+                }
+                val partial = File(destinationDir, destination.name + ".part")
+                try {
+                    FileInputStream(source).use { input -> FileOutputStream(partial, false).use { output -> input.copyTo(output) } }
+                    if (partial.length() != source.length()) throw IllegalStateException("Saved file size verification failed")
+                    if (!partial.renameTo(destination)) throw IllegalStateException("Could not finalise downloaded file")
+                } finally {
+                    if (partial.exists()) partial.delete()
+                }
                 downloadStates[fileId] = "Saved"
             } catch (e: Exception) {
                 downloadStates[fileId] = "Failed: ${e.message ?: "unknown error"}"
