@@ -32,6 +32,7 @@ class TelegramManager private constructor(context: Context) {
     @Volatile private var qrLink = ""
     @Volatile private var ready = false
     @Volatile private var lastError = ""
+    @Volatile private var waitingForPhone = false
     private val earlyUpdates = ConcurrentLinkedQueue<TdApi.Object>()
     private val initLock = Any()
 
@@ -83,20 +84,23 @@ class TelegramManager private constructor(context: Context) {
                     }
                     "AuthorizationStateWaitPhoneNumber" -> {
                         qrLink = ""
+                        waitingForPhone = true
                         lastError = ""
-                        state = "Preparing Telegram QR login…"
-                        sendAsync("RequestQrCodeAuthentication", mapOf("otherUserIds" to longArrayOf()))
+                        state = "Choose QR login or enter your Telegram phone number"
                     }
                     "AuthorizationStateWaitOtherDeviceConfirmation" -> {
+                        waitingForPhone = false
                         qrLink = field(auth, "link")?.toString().orEmpty()
                         lastError = ""
                         state = "Scan the QR code using Telegram on your phone"
                     }
                     "AuthorizationStateWaitCode" -> {
+                        waitingForPhone = false
                         qrLink = ""
                         state = "Telegram sent a login code"
                     }
                     "AuthorizationStateWaitPassword" -> {
+                        waitingForPhone = false
                         qrLink = ""
                         state = "Telegram two-step verification required"
                     }
@@ -170,7 +174,10 @@ class TelegramManager private constructor(context: Context) {
             active.send(newFunction(name, values), Client.ResultHandler { result ->
                 if (result.javaClass.simpleName == "Error") {
                     lastError = "${field(result, "message") ?: "Telegram request failed"}"
-                    if (!ready) state = "Telegram login request failed"
+                    if (name == "RequestQrCodeAuthentication") {
+                        waitingForPhone = true
+                        state = "QR login could not start; enter your phone number instead"
+                    } else if (!ready) state = "Telegram login request failed"
                 }
             })
         } catch (e: Exception) {
@@ -209,8 +216,20 @@ class TelegramManager private constructor(context: Context) {
         .put("downloads", downloadsJsonArray())
         .toString()
 
+    fun startQrLogin(): String {
+        require(waitingForPhone) { "Telegram is not waiting for a login method. Refresh the status and follow the current step." }
+        waitingForPhone = false
+        qrLink = ""
+        state = "Preparing Telegram QR login…"
+        lastError = ""
+        sendAsync("RequestQrCodeAuthentication", mapOf("otherUserIds" to longArrayOf()))
+        return statusJson()
+    }
+
     fun submitPhone(phone: String): String {
+        require(waitingForPhone) { "Choose phone login before starting QR login, or finish the current Telegram login step." }
         require(phone.matches(Regex("^\\+[0-9]{7,15}$"))) { "Enter the phone number in international format, for example +234…" }
+        waitingForPhone = false
         state = "Requesting Telegram login code…"
         lastError = ""
         sendAsync("SetAuthenticationPhoneNumber", mapOf("phoneNumber" to phone))
