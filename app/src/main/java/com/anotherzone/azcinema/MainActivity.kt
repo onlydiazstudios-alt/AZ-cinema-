@@ -43,9 +43,21 @@ class MainActivity : Activity() {
         web.webViewClient = WebViewClient()
         web.webChromeClient = WebChromeClient()
         setContentView(web)
-        if (savedInstanceState == null) web.loadUrl("file:///android_asset/index.html")
-        else web.restoreState(savedInstanceState)
+        // Always load the local home page so a recreated activity cannot restore
+        // an obsolete companion QR/token from an earlier server instance.
+        web.loadUrl("file:///android_asset/index.html")
         web.requestFocus()
+
+        // Start the LAN server independently: a slow TDLib login/database init
+        // must never prevent the phone companion from becoming available.
+        Thread({
+            try {
+                transferServer.start()
+                android.util.Log.i("AZCINEMA_STARTUP", "Phone companion server listening on port 8765")
+            } catch (t: Throwable) {
+                android.util.Log.e("AZCINEMA_STARTUP", "Phone transfer server failed to start", t)
+            }
+        }, "AZ-Cinema-Transfer-Server").start()
 
         Thread({
             try {
@@ -53,12 +65,7 @@ class MainActivity : Activity() {
             } catch (t: Throwable) {
                 android.util.Log.e("AZCINEMA_STARTUP", "Telegram service failed to start", t)
             }
-            try {
-                transferServer.start()
-            } catch (t: Throwable) {
-                android.util.Log.e("AZCINEMA_STARTUP", "Phone transfer server failed to start", t)
-            }
-        }, "AZ-Cinema-Services").start()
+        }, "AZ-Cinema-Telegram").start()
     }
 
     inner class AZBridge {
