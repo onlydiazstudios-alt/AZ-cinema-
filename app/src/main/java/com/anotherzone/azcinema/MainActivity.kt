@@ -72,6 +72,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun getTransferUrl(): String = transferServer.transferUrl()
         @JavascriptInterface fun getTransferQrDataUrl(): String = createQrDataUrl(transferServer.transferUrl())
         @JavascriptInterface fun getTelegramStatusJson(): String = telegramManager.statusJson()
+        @JavascriptInterface fun refreshTelegramStatus(): String = telegramManager.refreshStatus()
         @JavascriptInterface fun startTelegramQrLogin(): String = telegramManager.startQrLogin()
         @JavascriptInterface fun submitTelegramPhone(phone: String): String = telegramManager.submitPhone(phone)
         @JavascriptInterface fun submitTelegramCode(code: String): String = telegramManager.submitCode(code)
