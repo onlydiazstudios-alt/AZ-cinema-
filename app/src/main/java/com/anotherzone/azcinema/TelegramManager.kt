@@ -52,9 +52,12 @@ class TelegramManager private constructor(context: Context) {
                 client = created
                 while (true) { val pending = earlyUpdates.poll() ?: break; handleUpdate(pending) }
             }
-        } catch (e: Exception) {
-            state = "Telegram could not start"
-            lastError = e.message ?: e.javaClass.simpleName
+        } catch (t: Throwable) {
+            ready = false
+            client = null
+            state = "Telegram native client failed to start"
+            lastError = "${t.javaClass.name}: ${t.message ?: "no error message"}"
+            android.util.Log.e("AZCINEMA_TELEGRAM", "TDLib startup failed", t)
         }
     }
 
@@ -252,6 +255,14 @@ class TelegramManager private constructor(context: Context) {
     private fun field(value: Any?, name: String): Any? = try {
         value?.javaClass?.getField(name)?.get(value)
     } catch (_: Exception) { null }
+
+    fun reportBridgeFailure(action: String, failure: Throwable): String {
+        ready = false
+        lastError = "${failure.javaClass.name}: ${failure.message ?: "no error message"}"
+        state = "Telegram $action failed"
+        android.util.Log.e("AZCINEMA_TELEGRAM", "Telegram bridge action failed: $action", failure)
+        return statusJson()
+    }
 
     fun currentQrLink(): String = qrLink
 
