@@ -25,7 +25,7 @@ class TdLibCompatibilityTest {
         requiredClasses.forEach { className ->
             val qualifiedName = "org.drinkless.tdlib.TdApi" + '$' + className
             val apiClass = Class.forName(qualifiedName)
-            assertTrue("$"+"className must be a TDLib API class", apiClass.simpleName == className)
+            assertTrue(className + " must be a TDLib API class", apiClass.simpleName == className)
             apiClass.getDeclaredConstructor().newInstance()
         }
     }
