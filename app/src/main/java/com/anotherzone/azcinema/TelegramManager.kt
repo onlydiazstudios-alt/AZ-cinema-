@@ -201,7 +201,7 @@ class TelegramManager private constructor(context: Context) {
     }
 
     private fun newFunction(name: String, values: Map<String, Any?> = emptyMap()): TdApi.Function<*> {
-        val type = Class.forName("org.drinkless.tdlib.TdApi\$$name")
+        val type = Class.forName("org.drinkless.tdlib.TdApi\${name}")
         val instance = type.getDeclaredConstructor().newInstance()
         values.forEach { (key, value) -> type.getField(key).set(instance, value) }
         @Suppress("UNCHECKED_CAST")
@@ -368,7 +368,7 @@ class TelegramManager private constructor(context: Context) {
         val ids = LinkedHashSet<Long>()
         listOf("ChatListMain", "ChatListArchive").forEach { listName ->
             try {
-                val chatList = Class.forName("org.drinkless.tdlib.TdApi\$$listName").getDeclaredConstructor().newInstance()
+                val chatList = Class.forName("org.drinkless.tdlib.TdApi\${listName}").getDeclaredConstructor().newInstance()
                 val response = request("GetChats", mapOf("chatList" to chatList, "limit" to 200))
                 when (val chatIds = field(response, "chatIds")) {
                     is LongArray -> chatIds.forEach { ids.add(it) }
