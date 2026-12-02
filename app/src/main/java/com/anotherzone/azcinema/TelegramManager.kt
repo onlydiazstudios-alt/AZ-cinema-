@@ -174,10 +174,21 @@ class TelegramManager private constructor(context: Context) {
             active.send(newFunction(name, values), Client.ResultHandler { result ->
                 if (result.javaClass.simpleName == "Error") {
                     lastError = "${field(result, "message") ?: "Telegram request failed"}"
-                    if (name == "RequestQrCodeAuthentication") {
-                        waitingForPhone = true
-                        state = "QR login could not start; enter your phone number instead"
-                    } else if (!ready) state = "Telegram login request failed"
+                    if (!ready) {
+                        when (name) {
+                            "RequestQrCodeAuthentication" -> {
+                                waitingForPhone = true
+                                state = "QR login could not start; enter your phone number instead"
+                            }
+                            "SetAuthenticationPhoneNumber" -> {
+                                waitingForPhone = true
+                                state = "Phone login failed; check the number and try again"
+                            }
+                            "CheckAuthenticationCode" -> state = "Telegram login code was rejected; try again"
+                            "CheckAuthenticationPassword" -> state = "Telegram two-step verification required"
+                            else -> state = "Telegram login request failed"
+                        }
+                    }
                 }
             })
         } catch (e: Exception) {
