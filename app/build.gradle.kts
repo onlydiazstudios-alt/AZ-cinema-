@@ -63,4 +63,5 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     // TDLib prebuilt JNI + Java API, pinned to a verified Android API 23-compatible build.
     implementation("com.github.capullo-tech:lib-tdlib-android:b6fd0e9")
+    testImplementation("junit:junit:4.13.2")
 }
