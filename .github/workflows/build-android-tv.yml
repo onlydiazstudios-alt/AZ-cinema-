@@ -77,6 +77,9 @@ jobs:
       # the workflow stops here and no broken APK is published as latest.
       - name: Android emulator launch smoke test
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub hosted runners may lack nested KVM; explicitly permit the emulator's TCG fallback.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 29
           arch: x86_64
