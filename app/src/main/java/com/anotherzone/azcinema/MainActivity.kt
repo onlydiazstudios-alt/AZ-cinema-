@@ -71,13 +71,18 @@ class MainActivity : Activity() {
     inner class AZBridge {
         @JavascriptInterface fun getTransferUrl(): String = transferServer.transferUrl()
         @JavascriptInterface fun getTransferQrDataUrl(): String = createQrDataUrl(transferServer.transferUrl())
-        @JavascriptInterface fun getTelegramStatusJson(): String = telegramManager.statusJson()
-        @JavascriptInterface fun refreshTelegramStatus(): String = telegramManager.refreshStatus()
-        @JavascriptInterface fun startTelegramQrLogin(): String = telegramManager.startQrLogin()
-        @JavascriptInterface fun submitTelegramPhone(phone: String): String = telegramManager.submitPhone(phone)
-        @JavascriptInterface fun submitTelegramCode(code: String): String = telegramManager.submitCode(code)
-        @JavascriptInterface fun submitTelegramPassword(password: String): String = telegramManager.submitPassword(password)
-        @JavascriptInterface fun getTelegramQrDataUrl(): String = telegramManager.currentQrLink().takeIf { it.isNotBlank() }?.let { createQrDataUrl(it) }.orEmpty()
+        private fun telegramBridge(action: String, call: () -> String): String = try {
+            call()
+        } catch (t: Throwable) {
+            telegramManager.reportBridgeFailure(action, t)
+        }
+        @JavascriptInterface fun getTelegramStatusJson(): String = telegramBridge("status") { telegramManager.statusJson() }
+        @JavascriptInterface fun refreshTelegramStatus(): String = telegramBridge("status refresh") { telegramManager.refreshStatus() }
+        @JavascriptInterface fun startTelegramQrLogin(): String = telegramBridge("QR login") { telegramManager.startQrLogin() }
+        @JavascriptInterface fun submitTelegramPhone(phone: String): String = telegramBridge("phone login") { telegramManager.submitPhone(phone) }
+        @JavascriptInterface fun submitTelegramCode(code: String): String = telegramBridge("code verification") { telegramManager.submitCode(code) }
+        @JavascriptInterface fun submitTelegramPassword(password: String): String = telegramBridge("password verification") { telegramManager.submitPassword(password) }
+        @JavascriptInterface fun getTelegramQrDataUrl(): String = telegramBridge("QR display") { telegramManager.currentQrLink().takeIf { it.isNotBlank() }?.let { createQrDataUrl(it) }.orEmpty() }
         @JavascriptInterface fun openTelegram() {
             runOnUiThread { startActivity(Intent(this@MainActivity, TelegramActivity::class.java)) }
         }
