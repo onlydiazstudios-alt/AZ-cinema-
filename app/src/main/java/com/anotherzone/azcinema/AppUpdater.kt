@@ -222,37 +222,84 @@ class AppUpdater(private val activity: Activity) {
             return
         }
 
-        var sessionId = -1
-        try {
-            val installer = activity.packageManager.packageInstaller
-            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-                setAppPackageName(activity.packageName)
-                setSize(apk.length())
-            }
-            sessionId = installer.createSession(params)
-            installer.openSession(sessionId).use { session ->
-                apk.inputStream().buffered().use { input ->
-                    session.openWrite("az-cinema-update.apk", 0, apk.length()).use { output ->
-                        input.copyTo(output, 128 * 1024)
-                        session.fsync(output)
-                    }
-                }
-                val callback = Intent(activity, UpdateStatusReceiver::class.java)
-                    .setAction("com.anotherzone.azcinema.UPDATE_STATUS")
-                val pending = PendingIntent.getBroadcast(
-                    activity,
-                    sessionId,
-                    callback,
-                    PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_MUTABLE else 0
-                )
-                session.commit(pending.intentSender)
-            }
-            apk.delete()
-            Toast.makeText(activity, "Update downloaded. Confirm the Android installation prompt on your TV.", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            if (sessionId >= 0) try { installerAbandon(sessionId) } catch (_: Exception) { }
-            Toast.makeText(activity, "Could not start installation: ${e.message}", Toast.LENGTH_LONG).show()
+        val progress = ProgressDialog(activity).apply {
+            setTitle("AZ CINEMA updater")
+            setMessage("Preparing Android installation…")
+            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
+            setIndeterminate(false)
+            setMax(100)
+            setProgress(0)
+            setCancelable(false)
+            setCanceledOnTouchOutside(false)
+            show()
         }
+        val handler = Handler(Looper.getMainLooper())
+
+        Thread({
+            var sessionId = -1
+            try {
+                val installer = activity.packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                    setAppPackageName(activity.packageName)
+                    setSize(apk.length())
+                }
+                sessionId = installer.createSession(params)
+                installer.openSession(sessionId).use { session ->
+                    val total = apk.length().coerceAtLeast(1L)
+                    var copied = 0L
+                    var lastUiUpdate = 0L
+                    apk.inputStream().buffered().use { input ->
+                        session.openWrite("az-cinema-update.apk", 0, apk.length()).use { output ->
+                            val buffer = ByteArray(128 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                                copied += count
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                if (now - lastUiUpdate >= 350) {
+                                    lastUiUpdate = now
+                                    val pct = ((copied * 100) / total).toInt().coerceIn(0, 100)
+                                    handler.post {
+                                        if (progress.isShowing) {
+                                            progress.setMessage("STEP 5 OF 5 — Sending update to Android installer ($pct% · ${formatMb(copied)} MB of ${formatMb(total)} MB)…")
+                                            progress.progress = pct
+                                        }
+                                    }
+                                }
+                            }
+                            session.fsync(output)
+                        }
+                    }
+                    val callback = Intent(activity, UpdateStatusReceiver::class.java)
+                        .setAction("com.anotherzone.azcinema.UPDATE_STATUS")
+                    val pending = PendingIntent.getBroadcast(
+                        activity,
+                        sessionId,
+                        callback,
+                        PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_MUTABLE else 0
+                    )
+                    handler.post {
+                        if (progress.isShowing) {
+                            progress.setMessage("APK transferred. Waiting for Android's installation confirmation…")
+                            progress.progress = 100
+                        }
+                    }
+                    session.commit(pending.intentSender)
+                }
+                apk.delete()
+                handler.post {
+                    if (progress.isShowing) progress.dismiss()
+                    Toast.makeText(activity, "Update sent to Android. Confirm the installation prompt on your TV.", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                if (sessionId >= 0) try { installerAbandon(sessionId) } catch (_: Exception) { }
+                handler.post {
+                    if (progress.isShowing) progress.dismiss()
+                    Toast.makeText(activity, "Could not start installation: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }, "AZ-Cinema-Installer").start()
     }
 
     private fun installerAbandon(sessionId: Int) {
