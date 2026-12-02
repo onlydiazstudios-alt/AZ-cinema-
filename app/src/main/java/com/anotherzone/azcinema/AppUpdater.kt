@@ -2,10 +2,13 @@ package com.anotherzone.azcinema
 
 import android.app.Activity
 import android.app.PendingIntent
+import android.app.ProgressDialog
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
 import org.json.JSONObject
@@ -13,13 +16,43 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Locale
 
 class AppUpdater(private val activity: Activity) {
     fun checkAndInstall() {
-        Toast.makeText(activity, "Checking the latest AZ CINEMA release…", Toast.LENGTH_SHORT).show()
-        Thread {
+        val progress = ProgressDialog(activity).apply {
+            setTitle("AZ CINEMA updater")
+            setMessage("Connecting to GitHub…")
+            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
+            setIndeterminate(true)
+            setProgress(0)
+            setMax(100)
+            setCancelable(false)
+            setCanceledOnTouchOutside(false)
+            show()
+        }
+        val mainHandler = Handler(Looper.getMainLooper())
+
+        fun updateProgress(message: String, percent: Int? = null) {
+            mainHandler.post {
+                if (activity.isFinishing || (Build.VERSION.SDK_INT >= 17 && activity.isDestroyed)) return@post
+                if (!progress.isShowing) return@post
+                progress.setMessage(message)
+                progress.setIndeterminate(percent == null)
+                if (percent != null) progress.progress = percent.coerceIn(0, 100)
+            }
+        }
+
+        fun closeProgress() {
+            mainHandler.post {
+                if (progress.isShowing) progress.dismiss()
+            }
+        }
+
+        Thread({
             var apk: File? = null
             try {
+                updateProgress("STEP 1 OF 5 — Connecting to GitHub and searching for the latest AZ CINEMA release…")
                 val releaseConnection = (URL(RELEASE_API).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15000
                     readTimeout = 25000
@@ -36,6 +69,7 @@ class AppUpdater(private val activity: Activity) {
                     releaseConnection.disconnect()
                 }
 
+                updateProgress("STEP 2 OF 5 — Release found. Checking that it is the official stable AZ CINEMA release…")
                 val release = JSONObject(releaseText)
                 if (release.optBoolean("draft", false) || release.optBoolean("prerelease", false)) {
                     throw Exception("The GitHub release is not marked as a stable release")
@@ -61,6 +95,7 @@ class AppUpdater(private val activity: Activity) {
                 val currentInfo = activity.packageManager.getPackageInfo(activity.packageName, 0)
                 val currentCode = if (Build.VERSION.SDK_INT >= 28) currentInfo.longVersionCode else currentInfo.versionCode.toLong()
 
+                updateProgress("STEP 3 OF 5 — Comparing versions and preparing the update download…")
                 apk = File(activity.cacheDir, "az-cinema-update.apk")
                 apk.delete()
                 val download = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
@@ -72,6 +107,14 @@ class AppUpdater(private val activity: Activity) {
                 try {
                     val code = download.responseCode
                     if (code !in 200..299) throw Exception("APK download failed (HTTP $code)")
+                    val totalBytes = download.contentLengthLong
+                    updateProgress(
+                        if (totalBytes > 0) "STEP 3 OF 5 — Downloading AZ CINEMA APK (0% · 0 MB of ${formatMb(totalBytes)} MB)…"
+                        else "STEP 3 OF 5 — Downloading AZ CINEMA APK…"
+                    , if (totalBytes > 0) 0 else null)
+
+                    var downloaded = 0L
+                    var lastUiUpdate = 0L
                     download.inputStream.use { input ->
                         apk!!.outputStream().buffered().use { output ->
                             val buffer = ByteArray(128 * 1024)
@@ -79,31 +122,59 @@ class AppUpdater(private val activity: Activity) {
                                 val count = input.read(buffer)
                                 if (count < 0) break
                                 output.write(buffer, 0, count)
+                                downloaded += count
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                if (now - lastUiUpdate >= 350) {
+                                    lastUiUpdate = now
+                                    if (totalBytes > 0) {
+                                        val pct = ((downloaded * 100) / totalBytes).toInt().coerceIn(0, 100)
+                                        updateProgress("STEP 3 OF 5 — Downloading AZ CINEMA APK ($pct% · ${formatMb(downloaded)} MB of ${formatMb(totalBytes)} MB)…", pct)
+                                    } else {
+                                        updateProgress("STEP 3 OF 5 — Downloading AZ CINEMA APK (${formatMb(downloaded)} MB received)…")
+                                    }
+                                }
                             }
                         }
+                    }
+                    if (totalBytes > 0 && downloaded != totalBytes) {
+                        throw Exception("Download ended early: received ${formatMb(downloaded)} MB of ${formatMb(totalBytes)} MB")
                     }
                 } finally {
                     download.disconnect()
                 }
 
-                if (apk!!.length() < 20L * 1024L * 1024L) throw Exception("APK download is incomplete (${apk!!.length()} bytes)")
+                if (apk!!.length() < 20L * 1024L * 1024L) throw Exception("APK download is incomplete (${formatMb(apk!!.length())} MB)")
 
+                updateProgress("STEP 4 OF 5 — Download complete. Verifying APK checksum and file integrity…", 0)
                 if (expectedDigest != null) {
                     val digest = MessageDigest.getInstance("SHA-256")
+                    val total = apk!!.length()
+                    var checked = 0L
+                    var lastUiUpdate = 0L
                     apk!!.inputStream().buffered().use { input ->
                         val buffer = ByteArray(128 * 1024)
                         while (true) {
                             val count = input.read(buffer)
                             if (count < 0) break
                             digest.update(buffer, 0, count)
+                            checked += count
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now - lastUiUpdate >= 350) {
+                                lastUiUpdate = now
+                                val pct = ((checked * 100) / total).toInt().coerceIn(0, 100)
+                                updateProgress("STEP 4 OF 5 — Verifying SHA-256 checksum ($pct% · ${formatMb(checked)} MB of ${formatMb(total)} MB)…", pct)
+                            }
                         }
                     }
                     val actual = digest.digest().joinToString("") { "%02x".format(it) }
                     if (!actual.equals(expectedDigest, ignoreCase = true)) {
                         throw Exception("APK integrity check failed. Nothing was installed.")
                     }
+                } else {
+                    updateProgress("STEP 4 OF 5 — GitHub did not provide a checksum. Checking APK package integrity…")
                 }
 
+                updateProgress("STEP 5 OF 5 — Checking the APK package and version…", 100)
                 @Suppress("DEPRECATION")
                 val archive = activity.packageManager.getPackageArchiveInfo(apk!!.absolutePath, 0)
                     ?: throw Exception("Downloaded APK is invalid or damaged")
@@ -112,28 +183,35 @@ class AppUpdater(private val activity: Activity) {
                 val newCode = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else archive.versionCode.toLong()
                 if (newCode <= currentCode) {
                     apk!!.delete()
-                    activity.runOnUiThread {
+                    closeProgress()
+                    mainHandler.post {
                         Toast.makeText(
                             activity,
-                            "No newer build is available. Installed build: $currentCode; GitHub build: $newCode.",
+                            "You're up to date. Installed build: $currentCode; GitHub build: $newCode.",
                             Toast.LENGTH_LONG
                         ).show()
                     }
                     return@Thread
                 }
 
-                activity.runOnUiThread {
-                    Toast.makeText(activity, "AZ CINEMA update found (build $newCode). Preparing installation…", Toast.LENGTH_LONG).show()
+                updateProgress("Update build $newCode is verified. Opening Android's installation confirmation…", 100)
+                mainHandler.post {
+                    if (progress.isShowing) progress.dismiss()
                     install(apk!!)
                 }
             } catch (e: Exception) {
                 apk?.delete()
-                activity.runOnUiThread {
-                    Toast.makeText(activity, "Update failed: ${e.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+                closeProgress()
+                mainHandler.post {
+                    if (!activity.isFinishing) {
+                        Toast.makeText(activity, "Update failed: ${e.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+                    }
                 }
             }
-        }.start()
+        }, "AZ-Cinema-Updater").start()
     }
+
+    private fun formatMb(bytes: Long): String = String.format(Locale.US, "%.1f", bytes / (1024.0 * 1024.0))
 
     private fun install(apk: File) {
         if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
