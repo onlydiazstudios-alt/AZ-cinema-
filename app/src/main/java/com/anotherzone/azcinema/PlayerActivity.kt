@@ -36,6 +36,7 @@ class PlayerActivity : Activity() {
     private var isUrl = false
     private var seeking = false
     @Volatile private var softwareFallbackTried = false
+    private var resumeAfterStop = false
     private val handler = Handler(Looper.getMainLooper())
 
     private val progressTask = object : Runnable {
@@ -321,17 +322,49 @@ class PlayerActivity : Activity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    override fun onStart() {
+        super.onStart()
+        val mp = player
+        if (mp != null) {
+            try {
+                mp.attachViews(videoLayout, null, false, false)
+                if (resumeAfterStop) mp.play()
+                resumeAfterStop = false
+                handler.removeCallbacks(progressTask)
+                handler.post(progressTask)
+            } catch (e: Exception) {
+                android.util.Log.e("AZCINEMA_PLAYER", "Could not restore video surface", e)
+                Toast.makeText(this, "Could not restore the video surface.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     override fun onStop() {
         handler.removeCallbacks(progressTask)
         handler.removeCallbacks(hideTask)
         player?.let {
-            it.stop()
-            it.detachViews()
+            resumeAfterStop = it.isPlaying
+            try {
+                it.pause()
+                it.detachViews()
+            } catch (e: Exception) {
+                android.util.Log.w("AZCINEMA_PLAYER", "Could not detach video surface cleanly", e)
+            }
+        }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(progressTask)
+        handler.removeCallbacks(hideTask)
+        player?.let {
+            try { it.stop() } catch (_: Exception) { }
+            try { it.detachViews() } catch (_: Exception) { }
             it.release()
         }
         player = null
         libVlc?.release()
         libVlc = null
-        super.onStop()
+        super.onDestroy()
     }
 }
