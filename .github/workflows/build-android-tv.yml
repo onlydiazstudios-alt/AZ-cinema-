@@ -76,8 +76,10 @@ jobs:
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
           "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "sdkVersion:'23'"
           for abi in arm64-v8a armeabi-v7a x86 x86_64; do
-            unzip -Z1 "$APK" | grep -Fx "lib/$abi/libtdjni.so" >/dev/null
-            echo "Verified TDLib native library for $abi"
+            for library in libtdjni.so libsslx.so libcryptox.so; do
+              unzip -Z1 "$APK" | grep -Fx "lib/$abi/$library" >/dev/null
+              echo "Verified $library for $abi"
+            done
           done
 
       # Fast structural validation replaces the slow software-emulated TV boot.
