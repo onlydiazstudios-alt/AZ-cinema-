@@ -88,7 +88,8 @@ jobs:
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
           unzip -t "$APK" >/dev/null
-          BADGING="$("$ANDROID_HOME"/build-tools/*/aapt dump badging "$APK" | head -n 1)"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          BADGING="$("$BUILD_TOOLS/aapt" dump badging "$APK" | head -n 1)"
           echo "$BADGING"
           echo "$BADGING" | grep -F "package: name='com.anotherzone.azcinema'"
           test -s "$APK"
