@@ -34,12 +34,11 @@ class AppUpdater(private val activity: Activity) {
         val mainHandler = Handler(Looper.getMainLooper())
         val checkStartedAt = android.os.SystemClock.elapsedRealtime()
         var currentMessage = "STEP 1 OF 5 — Connecting to GitHub and searching for the latest AZ CINEMA release…"
-        var currentPercent: Int? = null
         val progressTicker = object : Runnable {
             override fun run() {
                 if (activity.isFinishing || (Build.VERSION.SDK_INT >= 17 && activity.isDestroyed) || !progress.isShowing) return
                 val elapsed = (android.os.SystemClock.elapsedRealtime() - checkStartedAt) / 1000L
-                progress.setMessage("$currentMessage\\n\\nElapsed: ${formatDuration(elapsed)}")
+                progress.setMessage("$currentMessage\n\nElapsed: ${formatDuration(elapsed)}")
                 mainHandler.postDelayed(this, 1000)
             }
         }
@@ -47,11 +46,10 @@ class AppUpdater(private val activity: Activity) {
 
         fun updateProgress(message: String, percent: Int? = null) {
             currentMessage = message
-            currentPercent = percent
             mainHandler.post {
                 if (activity.isFinishing || (Build.VERSION.SDK_INT >= 17 && activity.isDestroyed)) return@post
                 if (!progress.isShowing) return@post
-                progress.setMessage("$message\\n\\nElapsed: ${formatDuration((android.os.SystemClock.elapsedRealtime() - checkStartedAt) / 1000L)}")
+                progress.setMessage("$message\n\nElapsed: ${formatDuration((android.os.SystemClock.elapsedRealtime() - checkStartedAt) / 1000L)}")
                 progress.setIndeterminate(percent == null)
                 if (percent != null) progress.progress = percent.coerceIn(0, 100)
             }
