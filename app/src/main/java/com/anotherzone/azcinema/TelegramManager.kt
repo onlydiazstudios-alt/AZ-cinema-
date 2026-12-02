@@ -148,6 +148,43 @@ class TelegramManager private constructor(context: Context) {
         }
     }
 
+    /** Force a fresh read of TDLib's current authorization state for the TV UI. */
+    fun refreshStatus(): String {
+        val active = client
+        if (active == null) {
+            if (BuildConfig.TELEGRAM_API_ID <= 0 || BuildConfig.TELEGRAM_API_HASH.isBlank()) state = "Telegram API credentials are not configured in this build"
+            else if (state == "Starting Telegram…") state = "Telegram client is still starting"
+            return statusJson()
+        }
+        state = "Refreshing Telegram status…"
+        lastError = ""
+        try {
+            active.send(newFunction("GetAuthorizationState"), Client.ResultHandler { result ->
+                if (result.javaClass.simpleName == "Error") {
+                    lastError = field(result, "message")?.toString() ?: "Could not refresh Telegram status"
+                    state = "Could not refresh Telegram status"
+                } else {
+                    when (result.javaClass.simpleName) {
+                        "AuthorizationStateWaitPhoneNumber" -> { ready = false; waitingForPhone = true; qrLink = ""; state = "Choose QR login or enter your Telegram phone number" }
+                        "AuthorizationStateWaitOtherDeviceConfirmation" -> { ready = false; waitingForPhone = false; qrLink = field(result, "link")?.toString().orEmpty(); state = "Scan the QR code using Telegram on your phone" }
+                        "AuthorizationStateWaitCode" -> { ready = false; waitingForPhone = false; qrLink = ""; state = "Telegram sent a login code" }
+                        "AuthorizationStateWaitPassword" -> { ready = false; waitingForPhone = false; qrLink = ""; state = "Telegram two-step verification required" }
+                        "AuthorizationStateWaitEmailAddress" -> { ready = false; qrLink = ""; state = "Telegram email verification required" }
+                        "AuthorizationStateWaitEmailCode" -> { ready = false; qrLink = ""; state = "Telegram email code required" }
+                        "AuthorizationStateWaitRegistration" -> { ready = false; qrLink = ""; state = "Telegram account registration is required" }
+                        "AuthorizationStateReady" -> { ready = true; waitingForPhone = false; qrLink = ""; state = "Connected to Telegram"; lastError = "" }
+                        "AuthorizationStateLoggingOut" -> { ready = false; state = "Logging out of Telegram…" }
+                        "AuthorizationStateClosing" -> { ready = false; state = "Closing Telegram…" }
+                        "AuthorizationStateClosed" -> { ready = false; state = "Telegram disconnected"; qrLink = "" }
+                    }
+                }
+            })
+        } catch (e: Exception) {
+            lastError = e.message ?: e.javaClass.simpleName
+            state = "Could not refresh Telegram status"
+        }
+        return statusJson()
+    }
     private fun databaseKey(): ByteArray {
         val prefs = app.getSharedPreferences("az_telegram", Context.MODE_PRIVATE)
         var encoded = prefs.getString("database_key", null)
