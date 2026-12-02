@@ -8,10 +8,12 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class TransferServer(private val context: Context) : NanoHTTPD("0.0.0.0", 8765) {
     private val token = UUID.randomUUID().toString()
     private val telegram = TelegramManager.get(context)
+    private val chatTitleCache = ConcurrentHashMap<Long, String>()
     private fun root(): File = File(context.filesDir, "AZLibrary")
     private fun folder(category: String): File = File(root(), if (category == "TV Shows") "TV Shows" else "Movies").apply { mkdirs() }
     fun transferUrl(): String = "http://${MainActivity.localIp()}:8765/companion?token=$token"
@@ -23,7 +25,14 @@ class TransferServer(private val context: Context) : NanoHTTPD("0.0.0.0", 8765) 
             session.method == Method.GET && (session.uri == "/" || session.uri == "/index.html" || session.uri == "/companion") ->
                 newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", companionPage())
             session.method == Method.GET && session.uri == "/telegram/status" -> json(telegram.statusJson())
-            session.method == Method.GET && session.uri == "/telegram/chats" -> json(telegram.chatsJson())
+            session.method == Method.GET && session.uri == "/telegram/chats" -> {
+                val chats = JSONArray(telegram.chatsJson())
+                for (i in 0 until chats.length()) {
+                    val chat = chats.getJSONObject(i)
+                    chatTitleCache[chat.optLong("id")] = chat.optString("title", "Telegram source")
+                }
+                json(chats.toString())
+            }
             session.method == Method.GET && session.uri == "/sources" -> json(savedSources().toString())
             session.method == Method.GET && session.uri == "/sources/save" -> {
                 val ids = session.parameters["ids"]?.firstOrNull().orEmpty().split(",").mapNotNull { it.toLongOrNull() }.distinct().take(200)
@@ -32,7 +41,11 @@ class TransferServer(private val context: Context) : NanoHTTPD("0.0.0.0", 8765) 
             }
             session.method == Method.GET && session.uri == "/catalogue" -> {
                 if (!JSONObject(telegram.statusJson()).optBoolean("connected")) newFixedLengthResponse(Response.Status.CONFLICT, MIME_PLAINTEXT, "Connect Telegram first")
-                else try { json(catalogueJson()) } catch (e: Exception) { newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, e.message ?: "Catalogue error") }
+                else try {
+                    val sourceIndex = session.parameters["source_index"]?.firstOrNull()?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                    val fromMessageId = session.parameters["from_message_id"]?.firstOrNull()?.toLongOrNull() ?: 0L
+                    json(catalogueJson(sourceIndex, fromMessageId))
+                } catch (e: Exception) { newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, e.message ?: "Catalogue error") }
             }
             session.method == Method.GET && session.uri == "/telegram/messages" -> {
                 val chatId = session.parameters["chat_id"]?.firstOrNull()?.toLongOrNull() ?: 0L
@@ -84,23 +97,30 @@ class TransferServer(private val context: Context) : NanoHTTPD("0.0.0.0", 8765) 
         return try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
     }
 
-    private fun catalogueJson(): String {
+    private fun catalogueJson(sourceIndex: Int = 0, fromMessageId: Long = 0L): String {
         val saved = savedSources()
-        val chats = JSONArray(telegram.chatsJson())
-        val titles = HashMap<Long, String>()
-        for (i in 0 until chats.length()) { val chat = chats.getJSONObject(i); titles[chat.optLong("id")] = chat.optString("title", "Telegram source") }
-        val result = JSONArray()
-        for (i in 0 until saved.length()) {
-            val chatId = saved.optLong(i)
-            if (chatId == 0L) continue
-            val items = JSONObject(telegram.messagesJson(chatId)).optJSONArray("items") ?: JSONArray()
-            for (j in 0 until items.length()) {
-                val item = items.getJSONObject(j)
-                item.put("chatId", chatId).put("source", titles[chatId] ?: "Telegram source")
-                result.put(item)
-            }
+        if (sourceIndex >= saved.length()) {
+            return JSONObject().put("items", JSONArray()).put("sourceCount", saved.length())
+                .put("nextSourceIndex", saved.length()).put("nextFromMessageId", 0L).put("hasMore", false).toString()
         }
-        return JSONObject().put("items", result).put("sourceCount", saved.length()).toString()
+        val chatId = saved.optLong(sourceIndex)
+        if (chatId == 0L) {
+            return JSONObject().put("items", JSONArray()).put("sourceCount", saved.length())
+                .put("nextSourceIndex", sourceIndex + 1).put("nextFromMessageId", 0L)
+                .put("hasMore", sourceIndex + 1 < saved.length()).toString()
+        }
+        val page = JSONObject(telegram.messagesJson(chatId, fromMessageId))
+        val items = page.optJSONArray("items") ?: JSONArray()
+        val hasMoreInSource = page.optBoolean("hasMore")
+        val nextSourceIndex = if (hasMoreInSource) sourceIndex else sourceIndex + 1
+        val nextFrom = if (hasMoreInSource) page.optLong("nextFromMessageId") else 0L
+        val title = chatTitleCache[chatId] ?: "Telegram source"
+        for (i in 0 until items.length()) {
+            items.getJSONObject(i).put("chatId", chatId).put("source", title)
+        }
+        return JSONObject().put("items", items).put("sourceCount", saved.length())
+            .put("nextSourceIndex", nextSourceIndex).put("nextFromMessageId", nextFrom)
+            .put("hasMore", nextSourceIndex < saved.length() || hasMoreInSource).toString()
     }
 
     private fun companionPage(): String = """
@@ -111,17 +131,32 @@ class TransferServer(private val context: Context) : NanoHTTPD("0.0.0.0", 8765) 
 <div class="hero"><div class="eyebrow">YOUR CINEMA, YOUR CONTROL</div><h1>Choose what lands<br>on your TV.</h1><p class="muted">Select Telegram sources, save your list, then browse a separate movie catalogue. Your phone never downloads or uploads movie files.</p><div id="connection" class="muted">Checking TV and Telegram connection…</div></div>
 <div class="tabs"><button class="tab active" id="tabSources" onclick="tab('sources')">SOURCES</button><button class="tab" id="tabMovies" onclick="tab('movies')">MOVIE CATALOGUE</button></div>
 <section id="sources" class="panel"><div class="eyebrow">01 · SOURCE MANAGER</div><h2>Choose channels, groups, chats & bots</h2><p class="muted">Save the sources AZ CINEMA should monitor. Edit this list whenever you want.</p><div id="sourceList" class="empty">Loading Telegram…</div><button onclick="saveSources()">SAVE MY SOURCES</button><p id="sourceNote" class="muted"></p></section>
-<section id="movies" class="panel hidden"><div class="eyebrow">02 · DOWNLOAD CATALOGUE</div><h2>Available movies & episodes</h2><p class="muted">A separate catalogue built from your saved Telegram sources.</p><button class="tab" onclick="loadCatalogue()">REFRESH CATALOGUE</button><div id="movieList" class="empty">Save your sources first.</div><button id="downloadBtn" onclick="downloadSelected()" disabled>DOWNLOAD SELECTED TO TV</button><p id="movieNote" class="muted"></p></section>
+<section id="movies" class="panel hidden"><div class="eyebrow">02 · DOWNLOAD CATALOGUE</div><h2>Available movies & episodes</h2><p class="muted">A separate catalogue built from your saved Telegram sources.</p><button class="tab" onclick="loadCatalogue(false)">REFRESH CATALOGUE</button><div id="movieList" class="empty">Save your sources first.</div><button id="loadMoreBtn" class="tab hidden" onclick="loadCatalogue(true)">LOAD MORE</button><button id="downloadBtn" onclick="downloadSelected()" disabled>DOWNLOAD SELECTED TO TV</button><p id="movieNote" class="muted"></p></section>
 <section class="panel"><div class="eyebrow">03 · TV DOWNLOADS</div><h2>Download status</h2><div id="queue" class="muted">No downloads yet.</div></section></main>
 <script>
-const token=new URLSearchParams(location.search).get('token');let chats=[],saved=new Set(),items=[],selected=new Set();
+const token=new URLSearchParams(location.search).get('token');let chats=[],saved=new Set(),items=[],selected=new Set(),catalogueSourceIndex=0,catalogueFromMessageId=0,catalogueHasMore=false,catalogueBusy=false;
 async function api(p){let r=await fetch(p+(p.includes('?')?'&':'?')+'token='+encodeURIComponent(token));let t=await r.text();if(!r.ok)throw Error(t);return JSON.parse(t)}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function tab(v){for(let id of ['sources','movies'])document.getElementById(id).classList.toggle('hidden',id!==v);document.getElementById('tabSources').classList.toggle('active',v==='sources');document.getElementById('tabMovies').classList.toggle('active',v==='movies');if(v==='movies')loadCatalogue()}
 async function init(){try{let s=await api('/telegram/status');document.getElementById('connection').textContent=s.connected?'● TV online · Telegram connected':'● TV online · '+s.state;if(!s.connected){document.getElementById('sourceList').textContent='Connect Telegram on the TV first.';return}chats=await api('/telegram/chats');saved=new Set((await api('/sources')).map(Number));renderSources();renderQueue(s.downloads||[])}catch(e){document.getElementById('connection').textContent='TV connection failed: '+e.message}}
 function renderSources(){document.getElementById('sourceList').innerHTML=chats.map(c=>'<label class="row"><input type="checkbox" data-id="'+Number(c.id)+'" '+(saved.has(Number(c.id))?'checked':'')+'><span><strong>'+esc(c.title)+'</strong><small>'+esc(c.type||'Telegram source')+'</small></span></label>').join('')||'No Telegram sources found.'}
 async function saveSources(){let ids=[...document.querySelectorAll('#sourceList input:checked')].map(x=>x.dataset.id);try{let r=await api('/sources/save?ids='+encodeURIComponent(ids.join(',')));saved=new Set(ids.map(Number));document.getElementById('sourceNote').textContent='Saved '+r.count+' sources. Opening your catalogue…';tab('movies')}catch(e){document.getElementById('sourceNote').textContent=e.message}}
-async function loadCatalogue(){let box=document.getElementById('movieList');box.textContent='Building your catalogue…';selected.clear();document.getElementById('downloadBtn').disabled=true;try{let r=await api('/catalogue');items=r.items||[];box.innerHTML=items.length?items.map((x,i)=>'<label class="movie"><input type="checkbox" data-i="'+i+'" onchange="toggleItem(this)"><span class="poster">▶</span><span><strong>'+esc(x.name)+'</strong><small class="muted">'+esc(x.source)+' · '+(Number(x.size)/1048576).toFixed(1)+' MB</small></span></label>').join(''):'<div class="empty">No video posts found in your saved sources yet.</div>'}catch(e){box.textContent=e.message}}
+async function loadCatalogue(append=false){
+ if(catalogueBusy)return;
+ let box=document.getElementById('movieList');
+ if(!append){items=[];catalogueSourceIndex=0;catalogueFromMessageId=0;catalogueHasMore=false;selected.clear();box.innerHTML='';}
+ catalogueBusy=true;document.getElementById('loadMoreBtn').classList.add('hidden');document.getElementById('downloadBtn').disabled=true;
+ if(!append)box.textContent='Building your catalogue…';
+ try{
+  let r=await api('/catalogue?source_index='+catalogueSourceIndex+'&from_message_id='+catalogueFromMessageId);
+  const page=r.items||[];const offset=items.length;items=items.concat(page);
+  catalogueSourceIndex=Number(r.nextSourceIndex||0);catalogueFromMessageId=Number(r.nextFromMessageId||0);catalogueHasMore=!!r.hasMore;
+  if(items.length===0)box.innerHTML='<div class="empty">No video posts found in your saved sources yet.</div>';
+  else if(page.length)box.insertAdjacentHTML('beforeend',page.map((x,i)=>'<label class="movie"><input type="checkbox" data-i="'+(offset+i)+'" onchange="toggleItem(this)"><span class="poster">▶</span><span><strong>'+esc(x.name)+'</strong><small class="muted">'+esc(x.source)+' · '+(Number(x.size)/1048576).toFixed(1)+' MB</small></span></label>').join(''));
+  document.getElementById('loadMoreBtn').classList.toggle('hidden',!catalogueHasMore);
+ }catch(e){box.textContent=e.message;}
+ finally{catalogueBusy=false;}
+}
 function toggleItem(el){let i=Number(el.dataset.i);el.checked?selected.add(i):selected.delete(i);document.getElementById('downloadBtn').disabled=!selected.size}
 async function downloadSelected(){let n=0;for(let i of selected){let x=items[i];try{await api('/telegram/download?file_id='+x.fileId+'&name='+encodeURIComponent(x.name));n++}catch(e){document.getElementById('movieNote').textContent=e.message}}selected.clear();document.getElementById('movieNote').textContent=n+' item(s) sent to your TV.';document.getElementById('downloadBtn').disabled=true;refreshQueue()}
 function renderQueue(a){document.getElementById('queue').innerHTML=a.length?a.map(x=>'<div class="row"><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.status)+'</small></span></div>').join(''):'No downloads yet.'}
