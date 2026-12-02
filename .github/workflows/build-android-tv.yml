@@ -65,7 +65,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.telegram_hash }}
-        run: gradle --no-daemon --build-cache --parallel assembleDebug
+        run: gradle --no-daemon --build-cache --parallel testDebugUnitTest assembleDebug
 
       - name: Verify APK signature and Telegram native libraries
         shell: bash
