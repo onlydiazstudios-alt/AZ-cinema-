@@ -265,13 +265,65 @@ class TelegramManager private constructor(context: Context) {
         .toString()
 
     fun startQrLogin(): String {
-        require(waitingForPhone) { "Telegram is not waiting for a login method. Refresh the status and follow the current step." }
+        // Never let a stale UI state throw through the WebView JavaScript bridge.
+        // The authorization update can arrive shortly after the page/button loads.
+        if (ready) {
+            state = "Telegram is already connected"
+            return statusJson()
+        }
+        var active = client
+        if (active == null) {
+            start()
+            active = client
+        }
+        if (active == null) {
+            state = "Telegram is still starting; refresh login status in a moment"
+            lastError = "Telegram client has not initialized yet"
+            return statusJson()
+        }
+        if (!waitingForPhone) {
+            state = "Checking Telegram authorization state before QR login…"
+            lastError = ""
+            try {
+                active.send(newFunction("GetAuthorizationState"), Client.ResultHandler { auth ->
+                    when (auth.javaClass.simpleName) {
+                        "AuthorizationStateWaitPhoneNumber" -> {
+                            waitingForPhone = true
+                            requestQrLogin()
+                        }
+                        "AuthorizationStateWaitOtherDeviceConfirmation" -> {
+                            waitingForPhone = false
+                            qrLink = field(auth, "link")?.toString().orEmpty()
+                            state = "Scan the QR code using Telegram on your phone"
+                        }
+                        "AuthorizationStateReady" -> {
+                            ready = true
+                            waitingForPhone = false
+                            state = "Connected to Telegram"
+                        }
+                        else -> {
+                            state = "Telegram is not ready for QR login yet: ${auth.javaClass.simpleName}"
+                            lastError = "Wait for Telegram initialization, then refresh status"
+                        }
+                    }
+                })
+            } catch (t: Throwable) {
+                state = "Could not check Telegram authorization state"
+                lastError = t.message ?: t.javaClass.simpleName
+                android.util.Log.e("AZCINEMA_TELEGRAM", "QR login authorization check failed", t)
+            }
+            return statusJson()
+        }
+        requestQrLogin()
+        return statusJson()
+    }
+
+    private fun requestQrLogin() {
         waitingForPhone = false
         qrLink = ""
         state = "Preparing Telegram QR login…"
         lastError = ""
         sendAsync("RequestQrCodeAuthentication", mapOf("otherUserIds" to longArrayOf()))
-        return statusJson()
     }
 
     fun submitPhone(phone: String): String {
