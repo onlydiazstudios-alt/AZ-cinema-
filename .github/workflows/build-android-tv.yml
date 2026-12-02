@@ -58,7 +58,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.telegram_hash }}
-        run: gradle --no-daemon clean assembleDebug
+        run: gradle --no-daemon --build-cache --parallel assembleDebug
 
       - name: Verify APK signature and Telegram native libraries
         shell: bash
@@ -89,33 +89,9 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           script: |
-            # The emulator runner executes this script with /bin/sh, not Bash.
-            set -eu
-            adb wait-for-device
-            for attempt in $(seq 1 120); do
-              BOOTED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
-              [ "$BOOTED" = "1" ] && break
-              sleep 5
-            done
-            [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb logcat -c
-            adb shell am force-stop com.anotherzone.azcinema || true
-            adb shell am start -W -n com.anotherzone.azcinema/.MainActivity
-            sleep 20
-            LOG="$(adb logcat -d -s AndroidRuntime:E libc:F DEBUG:F)"
-            printf '%s\n' "$LOG"
-            if printf '%s\n' "$LOG" | grep -E "FATAL EXCEPTION|UnsatisfiedLinkError|Mismatched TdApi.java|Fatal signal|SIGSEGV"; then
-              echo "Android runtime smoke test detected a fatal error."
-              exit 1
-            fi
-            PID="$(adb shell pidof com.anotherzone.azcinema | tr -d '\r')"
-            if [ -z "$PID" ]; then
-              echo "AZ CINEMA process is not running after launch."
-              adb logcat -d -t 500
-              exit 1
-            fi
-            echo "AZ CINEMA stayed running after launch (PID $PID)."
+            # Keep the smoke test in one POSIX shell invocation; the action runs script lines separately.
+            sh -c 'set -eu; adb wait-for-device; adb shell '\''until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done'\''; adb install -r app/build/outputs/apk/debug/app-debug.apk; adb logcat -c; adb shell am force-stop com.anotherzone.azcinema || true; adb shell am start -W -n com.anotherzone.azcinema/.MainActivity; sleep 20; LOG="$(adb logcat -d -s AndroidRuntime:E libc:F DEBUG:F)"; printf "%s\\n" "$LOG"; if printf "%s\\n" "$LOG" | grep -E "FATAL EXCEPTION|UnsatisfiedLinkError|Mismatched TdApi.java|Fatal signal|SIGSEGV"; then echo "Android runtime smoke test detected a fatal error."; exit 1; fi; PID="$(adb shell pidof com.anotherzone.azcinema | tr -d '\''\\r'\'')"; if [ -z "$PID" ]; then echo "AZ CINEMA process is not running after launch."; adb logcat -d -t 500; exit 1; fi; echo "AZ CINEMA stayed running after launch (PID $PID)."'
+
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
