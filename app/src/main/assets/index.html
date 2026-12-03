@@ -66,7 +66,17 @@ const bridge=()=>window.AZCinema;let allItems=[];
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function playLink(){const u=document.getElementById('url').value.trim();if(!/^https?:\/\//i.test(u)){alert('Enter a valid http or https video URL');return}bridge().playUrl(u)}
 function playCategory(c,i){bridge().playCategory(c,i)}
-function playFolder(show,season,i){bridge().playFolder(show,season,i)}
+function playFolder(show,season,i){
+ try{
+  // Folder names are URL-encoded before being embedded in inline onclick
+  // handlers. Decode them before crossing the Android JavaScript bridge,
+  // otherwise paths containing spaces or punctuation never resolve.
+  bridge().playFolder(decodeURIComponent(show),decodeURIComponent(season),Number(i)||0);
+ }catch(e){
+  console.error("AZ CINEMA playback request failed",e);
+  alert("Could not open this season. Please try again.");
+ }
+}
 function enc(s){return encodeURIComponent(s).replace(/'/g,'%27')}
 function deleteMovie(path,name){const p=decodeURIComponent(path),n=decodeURIComponent(name);if(!confirm('Delete "'+n+'" from AZ CINEMA? This cannot be undone.'))return;if(!bridge().deleteVideo(p)){alert('Could not delete this file.');return}refresh()}
 function deleteShow(show,season){const s=decodeURIComponent(show),t=decodeURIComponent(season);if(!confirm('Delete '+s+(t?' / '+t:' and all its seasons')+' from AZ CINEMA? This cannot be undone.'))return;if(!bridge().deleteFolder(s,t)){alert('Could not delete this folder.');return}refresh()}
