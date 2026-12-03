@@ -400,6 +400,23 @@ class TelegramManager private constructor(context: Context) {
         }
         return list.toString()
     }
+    fun previewMessagesJson(chatId: Long): String {
+        require(ready) { "Connect Telegram first" }
+        val response = request("GetChatHistory", mapOf("chatId" to chatId, "fromMessageId" to 0L, "offset" to 0, "limit" to 30, "onlyLocal" to false))
+        val messages = field(response, "messages") as? Array<*> ?: emptyArray<Any>()
+        val list = JSONArray()
+        messages.forEach { item ->
+            if (item == null) return@forEach
+            val content = field(item, "content")
+            val textObj = content?.let { field(it, "text") }
+            val textValue = textObj?.let { field(it, "text") }?.toString().orEmpty()
+            val media = content?.let { extractMedia(it) }
+            list.put(JSONObject().put("id", (field(item, "id") as? Number)?.toLong() ?: 0L)
+                .put("date", (field(item, "date") as? Number)?.toLong() ?: 0L)
+                .put("text", textValue).put("media", media != null).put("fileName", media?.second ?: ""))
+        }
+        return JSONObject().put("messages", list).toString()
+    }
     fun messagesJson(chatId: Long, fromMessageId: Long = 0): String {
         require(ready) { "Connect Telegram first" }
         val response = request("GetChatHistory", mapOf(
