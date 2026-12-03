@@ -89,6 +89,9 @@ class MainActivity : Activity() {
         @JavascriptInterface fun updateApp() {
             runOnUiThread { AppUpdater(this@MainActivity).checkAndInstall() }
         }
+        @JavascriptInterface fun startMovieScan(): String = transferServer.startMovieScan()
+        @JavascriptInterface fun getMovieScanStatus(): String = transferServer.movieScanStatus()
+        @JavascriptInterface fun getMovieScanResults(): String = transferServer.movieScanResults()
         @JavascriptInterface fun getVideosJson(category: String): String {
             val dir = libraryDir(category)
             val files = allVideos(dir)
