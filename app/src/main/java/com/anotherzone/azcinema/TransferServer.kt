@@ -98,6 +98,10 @@ class TransferServer(private val context: Context) : NanoHTTPD("0.0.0.0", 8765) 
         }
     }
 
+    fun startMovieScan(): String { startNewMovieScan(); return scanStatus.toString() }
+    fun movieScanStatus(): String = scanStatus.toString()
+    fun movieScanResults(): String = scanResults.toString()
+
     private fun startNewMovieScan() {
         synchronized(this) {
             if (scanThread?.isAlive == true) return
