@@ -101,6 +101,28 @@ document.querySelectorAll('input').forEach(input=>{
     },120);
   });
 });
+// Android TV remote navigation: when an input (especially the sticky
+// header search field) has focus, DPAD_DOWN must move the page instead of
+// trapping navigation at the top. Keep normal button-to-button focus intact.
+document.addEventListener('keydown',event=>{
+  const down=event.key==='ArrowDown'||event.keyCode===20;
+  const up=event.key==='ArrowUp'||event.keyCode===19;
+  if(!down&&!up)return;
+  const active=document.activeElement;
+  const isTextField=active&&active.matches('input,textarea,select');
+  if(isTextField){
+    event.preventDefault();
+    event.stopPropagation();
+    active.blur();
+    window.scrollBy(0,(down?1:-1)*Math.max(180,Math.round(window.innerHeight*0.62)));
+    return;
+  }
+  if(active===document.body||active===document.documentElement||active===document.getElementById('search')){
+    event.preventDefault();
+    event.stopPropagation();
+    window.scrollBy(0,(down?1:-1)*Math.max(180,Math.round(window.innerHeight*0.62)));
+  }
+},true);
 const searchBox=document.getElementById('search');
 searchBox.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.moviecard,.showfolder,.episode').forEach(el=>{el.hidden=!!q&&!el.innerText.toLowerCase().includes(q)&&!(el.dataset.search||'').includes(q)});document.querySelectorAll('#catalogue .card').forEach(el=>el.hidden=!!q&&!el.innerText.toLowerCase().includes(q))});
 setTimeout(refresh,600);
