@@ -90,9 +90,17 @@ class MainActivity : Activity() {
             runOnUiThread { AppUpdater(this@MainActivity).checkAndInstall() }
         }
         @JavascriptInterface fun enqueueTelegramDownload(fileId: Int, name: String): String = telegramBridge("movie download") { telegramManager.enqueueDownload(fileId, name) }
-        @JavascriptInterface fun startMovieScan(): String = transferServer.startMovieScan()
-        @JavascriptInterface fun getMovieScanStatus(): String = transferServer.movieScanStatus()
-        @JavascriptInterface fun getMovieScanResults(): String = transferServer.movieScanResults()
+        @JavascriptInterface fun startMovieScan(): String {
+            return try {
+                val intent = Intent(this@MainActivity, BackgroundScanService::class.java).setAction(BackgroundScanService.ACTION_START_SCAN)
+                if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+                BackgroundScanService.statusJson()
+            } catch (t: Throwable) {
+                JSONObject().put("running", false).put("message", "Could not start background scan: " + (t.message ?: "service error")).toString()
+            }
+        }
+        @JavascriptInterface fun getMovieScanStatus(): String = BackgroundScanService.statusJson()
+        @JavascriptInterface fun getMovieScanResults(): String = BackgroundScanService.resultsJson()
         @JavascriptInterface fun getVideosJson(category: String): String {
             val dir = libraryDir(category)
             val files = allVideos(dir)
