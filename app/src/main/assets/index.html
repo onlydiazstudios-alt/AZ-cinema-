@@ -101,28 +101,50 @@ document.querySelectorAll('input').forEach(input=>{
     },120);
   });
 });
-// Android TV remote navigation: when an input (especially the sticky
-// header search field) has focus, DPAD_DOWN must move the page instead of
-// trapping navigation at the top. Keep normal button-to-button focus intact.
-document.addEventListener('keydown',event=>{
-  const down=event.key==='ArrowDown'||event.keyCode===20;
-  const up=event.key==='ArrowUp'||event.keyCode===19;
-  if(!down&&!up)return;
-  const active=document.activeElement;
-  const isTextField=active&&active.matches('input,textarea,select');
-  if(isTextField){
-    event.preventDefault();
-    event.stopPropagation();
-    active.blur();
-    window.scrollBy(0,(down?1:-1)*Math.max(180,Math.round(window.innerHeight*0.62)));
-    return;
-  }
-  if(active===document.body||active===document.documentElement||active===document.getElementById('search')){
-    event.preventDefault();
-    event.stopPropagation();
-    window.scrollBy(0,(down?1:-1)*Math.max(180,Math.round(window.innerHeight*0.62)));
-  }
-},true);
+// Android TV spatial navigation (Netflix-style):
+// DPAD moves focus to the nearest visible control in that direction.
+// OK/Enter keeps the browser's native click behaviour. Scrolling follows focus.
+(function installTvNavigation(){
+  const selector='button,a[href],input,select,textarea,[tabindex]:not([tabindex="-1"])';
+  const isVisible=el=>!!(el.getClientRects().length)&&getComputedStyle(el).visibility!=='hidden'&&!el.disabled;
+  const getItems=()=>Array.from(document.querySelectorAll(selector)).filter(el=>isVisible(el)&&!el.closest('[hidden]'));
+  const keyMap={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'};
+  document.addEventListener('keydown',event=>{
+    const dir=keyMap[event.key]||(event.keyCode===19?'up':event.keyCode===20?'down':event.keyCode===21?'left':event.keyCode===22?'right':null);
+    if(!dir)return;
+    const active=document.activeElement;
+    const editing=active&&active.matches('input:not([readonly]),textarea,select');
+    // Preserve normal text-cursor movement while a field is actively being edited.
+    if(editing&&(dir==='left'||dir==='right'))return;
+    const items=getItems();
+    const current=items.includes(active)?active:null;
+    const origin=current?current.getBoundingClientRect():{left:window.innerWidth/2,right:window.innerWidth/2,top:window.innerHeight/2,bottom:window.innerHeight/2};
+    const cx=(origin.left+origin.right)/2,cy=(origin.top+origin.bottom)/2;
+    let best=null,bestScore=Infinity;
+    for(const el of items){
+      if(el===current)continue;
+      const r=el.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
+      const dx=x-cx,dy=y-cy;
+      const primary=dir==='left'?-dx:dir==='right'?dx:dir==='up'?-dy:dy;
+      if(primary<=3)continue;
+      const cross=(dir==='left'||dir==='right')?Math.abs(dy):Math.abs(dx);
+      const score=primary+cross*1.65+(cross>primary?cross*0.35:0);
+      if(score<bestScore){bestScore=score;best=el;}
+    }
+    if(best){
+      event.preventDefault();event.stopPropagation();
+      best.focus({preventScroll:true});
+      best.scrollIntoView({behavior:'smooth',block:'nearest',inline:'nearest'});
+    }else if(dir==='up'||dir==='down'){
+      // At the edge of a section, continue scrolling without stealing focus
+      // or jumping back to the sticky search header.
+      const amount=Math.max(100,Math.round(window.innerHeight*0.42))*(dir==='down'?1:-1);
+      const before=window.scrollY;
+      window.scrollBy({top:amount,behavior:'smooth'});
+      if(window.scrollY!==before)event.preventDefault();
+    }
+  },true);
+})();
 const searchBox=document.getElementById('search');
 searchBox.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.moviecard,.showfolder,.episode').forEach(el=>{el.hidden=!!q&&!el.innerText.toLowerCase().includes(q)&&!(el.dataset.search||'').includes(q)});document.querySelectorAll('#catalogue .card').forEach(el=>el.hidden=!!q&&!el.innerText.toLowerCase().includes(q))});
 setTimeout(refresh,600);
