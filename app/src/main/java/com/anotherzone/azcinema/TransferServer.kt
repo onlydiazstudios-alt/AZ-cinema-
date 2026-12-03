@@ -14,6 +14,9 @@ class TransferServer(private val context: Context) : NanoHTTPD("0.0.0.0", 8765) 
     private val token = UUID.randomUUID().toString()
     private val telegram = TelegramManager.get(context)
     private val chatTitleCache = ConcurrentHashMap<Long, String>()
+    @Volatile private var scanStatus = JSONObject().put("running", false).put("message", "Not checked yet").put("checked", 0).put("total", 0).put("found", 0)
+    @Volatile private var scanResults = JSONArray()
+    @Volatile private var scanThread: Thread? = null
     private fun root(): File = File(context.filesDir, "AZLibrary")
     private fun folder(category: String): File = File(root(), if (category == "TV Shows") "TV Shows" else "Movies").apply { mkdirs() }
     fun transferUrl(): String = "http://${MainActivity.localIp()}:8765/companion?token=$token"
@@ -33,6 +36,9 @@ class TransferServer(private val context: Context) : NanoHTTPD("0.0.0.0", 8765) 
                 }
                 json(chats.toString())
             }
+            session.method == Method.GET && session.uri == "/scan/start" -> { startNewMovieScan(); json(scanStatus.toString()) }
+            session.method == Method.GET && session.uri == "/scan/status" -> json(scanStatus.toString())
+            session.method == Method.GET && session.uri == "/scan/results" -> json(scanResults.toString())
             session.method == Method.GET && session.uri == "/sources" -> json(savedSources().toString())
             session.method == Method.GET && session.uri == "/sources/save" -> {
                 val ids = session.parameters["ids"]?.firstOrNull().orEmpty().split(",").mapNotNull { it.toLongOrNull() }.distinct().take(200)
@@ -92,6 +98,37 @@ class TransferServer(private val context: Context) : NanoHTTPD("0.0.0.0", 8765) 
         }
     }
 
+    private fun startNewMovieScan() {
+        synchronized(this) {
+            if (scanThread?.isAlive == true) return
+            val sources = savedSources()
+            scanResults = JSONArray()
+            scanStatus = JSONObject().put("running", true).put("message", "Preparing scan").put("checked", 0).put("total", sources.length()).put("found", 0)
+            scanThread = Thread({
+                val prefs = context.getSharedPreferences("az_cinema_scan", Context.MODE_PRIVATE)
+                var found = 0
+                try {
+                    val chats = JSONArray(telegram.chatsJson())
+                    for (i in 0 until chats.length()) { val chat = chats.getJSONObject(i); chatTitleCache[chat.optLong("id")] = chat.optString("title", "Telegram source") }
+                    for (i in 0 until sources.length()) {
+                        val chatId = sources.optLong(i); val title = chatTitleCache[chatId] ?: "Telegram source"
+                        scanStatus = JSONObject().put("running", true).put("message", "Checking " + title).put("checked", i).put("total", sources.length()).put("found", found)
+                        val lastSeen = prefs.getLong("last_seen_" + chatId, 0L)
+                        var fromId = 0L; var newestSeen = lastSeen; var pages = 0; var keepGoing = true
+                        while (keepGoing && pages < 50) {
+                            val page = JSONObject(telegram.messagesJson(chatId, fromId)); val media = page.optJSONArray("items") ?: JSONArray()
+                            for (j in 0 until media.length()) { val item = media.getJSONObject(j); val mid = item.optLong("messageId"); if (mid > newestSeen) newestSeen = mid; if (lastSeen == 0L || mid > lastSeen) { item.put("chatId", chatId).put("source", title); scanResults.put(item); found++ } }
+                            val next = page.optLong("nextFromMessageId")
+                            keepGoing = page.optBoolean("hasMore") && next > 0L && next != fromId && (lastSeen == 0L || next > lastSeen); fromId = next; pages++
+                            scanStatus = JSONObject().put("running", true).put("message", "Checking " + title + " (" + (pages * 100) + " messages)").put("checked", i + 1).put("total", sources.length()).put("found", found)
+                        }
+                        if (newestSeen > lastSeen) prefs.edit().putLong("last_seen_" + chatId, newestSeen).apply()
+                    }
+                    scanStatus = JSONObject().put("running", false).put("message", if (found == 0) "No new videos found" else "Scan complete").put("checked", sources.length()).put("total", sources.length()).put("found", found)
+                } catch (e: Exception) { scanStatus = JSONObject().put("running", false).put("message", "Scan stopped: " + (e.message ?: "Telegram error")).put("checked", scanStatus.optInt("checked")).put("total", sources.length()).put("found", found).put("error", e.message ?: "Telegram error") }
+            }, "AZ-Cinema-New-Movie-Scan").apply { isDaemon = true; start() }
+        }
+    }
     private fun savedSources(): JSONArray {
         val raw = context.getSharedPreferences("az_cinema_sources", Context.MODE_PRIVATE).getString("chat_ids", "[]") ?: "[]"
         return try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
