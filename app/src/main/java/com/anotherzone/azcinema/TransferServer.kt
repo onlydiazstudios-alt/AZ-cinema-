@@ -53,6 +53,11 @@ class TransferServer(private val context: Context) : NanoHTTPD("0.0.0.0", 8765) 
                     json(catalogueJson(sourceIndex, fromMessageId))
                 } catch (e: Exception) { newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, e.message ?: "Catalogue error") }
             }
+            session.method == Method.GET && session.uri == "/telegram/preview" -> {
+                val chatId = session.parameters["chat_id"]?.firstOrNull()?.toLongOrNull() ?: 0L
+                if (chatId == 0L) newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Missing chat_id")
+                else try { json(telegram.previewMessagesJson(chatId)) } catch (e: Exception) { newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, e.message ?: "Telegram preview error") }
+            }
             session.method == Method.GET && session.uri == "/telegram/messages" -> {
                 val chatId = session.parameters["chat_id"]?.firstOrNull()?.toLongOrNull() ?: 0L
                 val fromId = session.parameters["from_message_id"]?.firstOrNull()?.toLongOrNull() ?: 0L
