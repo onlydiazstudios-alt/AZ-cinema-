@@ -89,6 +89,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun updateApp() {
             runOnUiThread { AppUpdater(this@MainActivity).checkAndInstall() }
         }
+        @JavascriptInterface fun enqueueTelegramDownload(fileId: Int, name: String): String = telegramBridge("movie download") { telegramManager.enqueueDownload(fileId, name) }
         @JavascriptInterface fun startMovieScan(): String = transferServer.startMovieScan()
         @JavascriptInterface fun getMovieScanStatus(): String = transferServer.movieScanStatus()
         @JavascriptInterface fun getMovieScanResults(): String = transferServer.movieScanResults()
