@@ -44,6 +44,10 @@ class TelegramManager private constructor(context: Context) {
             return
         }
         try {
+            state = "Loading Telegram native engine…"
+            // Client.java in the pinned TDLib AAR declares native methods but does
+            // not load its JNI library itself. Load it before the first Client call.
+            System.loadLibrary("tdjni")
             state = "Connecting to Telegram…"
             val created = Client.create(Client.ResultHandler { update ->
                 try {
