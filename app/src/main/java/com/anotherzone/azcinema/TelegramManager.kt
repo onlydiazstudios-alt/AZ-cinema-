@@ -377,22 +377,34 @@ class TelegramManager private constructor(context: Context) {
         val ids = LinkedHashSet<Long>()
         listOf("ChatListMain", "ChatListArchive").forEach { listName ->
             try {
-                val chatList = Class.forName("org.drinkless.tdlib.TdApi\$${listName}").getDeclaredConstructor().newInstance()
-                // TDLib permits up to 1000 chats per list. The old limit of 200
-                // hid older sources, including bot conversations, from the companion.
-                val response = request("GetChats", mapOf("chatList" to chatList, "limit" to 1000))
+                val chatList = Class.forName("org.drinkless.tdlib.TdApi\\$" + listName).getDeclaredConstructor().newInstance()
+                // GetChats only returns chats already loaded by TDLib. Load successive
+                // batches first so older chats and bot conversations are discoverable.
+                var exhausted = false
+                repeat(20) {
+                    if (!exhausted) {
+                        try {
+                            request("LoadChats", mapOf("chatList" to chatList, "limit" to 100), 10)
+                        } catch (e: Exception) {
+                            val message = e.message.orEmpty()
+                            if (message.contains("404") || message.contains("Not found", ignoreCase = true)) exhausted = true
+                            else throw e
+                        }
+                    }
+                }
+                val response = request("GetChats", mapOf("chatList" to chatList, "limit" to 1000), 30)
                 when (val chatIds = field(response, "chatIds")) {
                     is LongArray -> chatIds.forEach { ids.add(it) }
                     is Array<*> -> chatIds.mapNotNull { (it as? Number)?.toLong() }.forEach { ids.add(it) }
                 }
             } catch (e: Exception) {
-                lastError = "Could not load $listName: ${e.message ?: "Telegram error"}"
+                lastError = "Could not load " + listName + ": " + (e.message ?: "Telegram error")
             }
         }
         val list = JSONArray()
         ids.forEach { id ->
             try {
-                val chat = request("GetChat", mapOf("chatId" to id))
+                val chat = request("GetChat", mapOf("chatId" to id), 10)
                 val type = field(chat, "type")
                 val typeName = type?.javaClass?.simpleName.orEmpty()
                 val kind = when (typeName) {
