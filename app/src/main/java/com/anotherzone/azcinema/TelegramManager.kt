@@ -378,7 +378,9 @@ class TelegramManager private constructor(context: Context) {
         listOf("ChatListMain", "ChatListArchive").forEach { listName ->
             try {
                 val chatList = Class.forName("org.drinkless.tdlib.TdApi\$${listName}").getDeclaredConstructor().newInstance()
-                val response = request("GetChats", mapOf("chatList" to chatList, "limit" to 200))
+                // TDLib permits up to 1000 chats per list. The old limit of 200
+                // hid older sources, including bot conversations, from the companion.
+                val response = request("GetChats", mapOf("chatList" to chatList, "limit" to 1000))
                 when (val chatIds = field(response, "chatIds")) {
                     is LongArray -> chatIds.forEach { ids.add(it) }
                     is Array<*> -> chatIds.mapNotNull { (it as? Number)?.toLong() }.forEach { ids.add(it) }
@@ -392,10 +394,28 @@ class TelegramManager private constructor(context: Context) {
             try {
                 val chat = request("GetChat", mapOf("chatId" to id))
                 val type = field(chat, "type")
+                val typeName = type?.javaClass?.simpleName.orEmpty()
+                val kind = when (typeName) {
+                    "ChatTypePrivate" -> {
+                        val userId = (field(type, "userId") as? Number)?.toLong() ?: 0L
+                        val isBot = if (userId > 0L) {
+                            try {
+                                val user = request("GetUser", mapOf("userId" to userId), 5)
+                                field(user, "type")?.javaClass?.simpleName == "UserTypeBot"
+                            } catch (_: Exception) { false }
+                        } else false
+                        if (isBot) "Bot" else "Private"
+                    }
+                    "ChatTypeBasicGroup" -> "Group"
+                    "ChatTypeSupergroup" -> if (field(type, "isChannel") as? Boolean == true) "Channel" else "Group"
+                    else -> "Other"
+                }
                 list.put(JSONObject()
                     .put("id", id)
                     .put("title", field(chat, "title")?.toString().orEmpty())
-                    .put("type", type?.javaClass?.simpleName.orEmpty()))
+                    .put("type", typeName)
+                    .put("kind", kind)
+                    .put("isBot", kind == "Bot"))
             } catch (_: Exception) { }
         }
         return list.toString()
