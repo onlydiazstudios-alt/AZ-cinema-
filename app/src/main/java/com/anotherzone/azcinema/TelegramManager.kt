@@ -377,7 +377,7 @@ class TelegramManager private constructor(context: Context) {
         val ids = LinkedHashSet<Long>()
         listOf("ChatListMain", "ChatListArchive").forEach { listName ->
             try {
-                val chatList = Class.forName("org.drinkless.tdlib.TdApi\\$" + listName).getDeclaredConstructor().newInstance()
+                val chatList = Class.forName("org.drinkless.tdlib.TdApi\$" + listName).getDeclaredConstructor().newInstance()
                 // GetChats only returns chats already loaded by TDLib. Load successive
                 // batches first so older chats and bot conversations are discoverable.
                 var exhausted = false
