@@ -11,7 +11,14 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 class TransferServer(private val context: Context) : NanoHTTPD("0.0.0.0", 8765) {
-    private val token = UUID.randomUUID().toString()
+    // Keep the companion pairing token stable across Activity/server restarts and app updates.
+    // Otherwise an already-open phone tab keeps an obsolete token and every API request
+    // (including Telegram previews) is rejected with HTTP 403.
+    private val token: String = context.getSharedPreferences("az_cinema_pairing", Context.MODE_PRIVATE).let { prefs ->
+        prefs.getString("pairing_token", null) ?: UUID.randomUUID().toString().also { generated ->
+            prefs.edit().putString("pairing_token", generated).commit()
+        }
+    }
     private val telegram = TelegramManager.get(context)
     private val chatTitleCache = ConcurrentHashMap<Long, String>()
     @Volatile private var scanStatus = JSONObject().put("running", false).put("message", "Not checked yet").put("checked", 0).put("total", 0).put("found", 0)
