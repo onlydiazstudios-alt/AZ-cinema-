@@ -31,6 +31,11 @@ class PlayerActivity : Activity() {
     private lateinit var seekBar: SeekBar
     private lateinit var elapsed: TextView
     private lateinit var duration: TextView
+    private lateinit var brightnessBar: SeekBar
+    private var locked = false
+    private var brightness = 0.65f
+    private var speedIndex = 1
+    private val speeds = floatArrayOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
     private var items: ArrayList<String> = arrayListOf()
     private var index = 0
     private var isUrl = false
@@ -60,6 +65,7 @@ class PlayerActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enterImmersive()
+        brightness = window.attributes.screenBrightness.takeIf { it in 0.05f..1f } ?: 0.65f
         items = intent.getStringArrayListExtra("items") ?: arrayListOf()
         index = intent.getIntExtra("index", 0).coerceAtLeast(0)
         isUrl = intent.getBooleanExtra("isUrl", false)
@@ -159,14 +165,13 @@ class PlayerActivity : Activity() {
             gravity = Gravity.CENTER
             orientation = LinearLayout.HORIZONTAL
         }
-        actions.addView(Button(this).apply {
-            text = "⏮ PREVIOUS"
-            setOnClickListener { playAt(index - 1); showControls() }
-        })
-        actions.addView(Button(this).apply {
-            text = "NEXT ⏭"
-            setOnClickListener { playAt(index + 1); showControls() }
-        })
+        actions.addView(playerControl("⟲ 10") { seekBy(-10000) })
+        actions.addView(playerControl("Speed 1×") { cycleSpeed() })
+        actions.addView(playerControl("Lock") { toggleLock() })
+        actions.addView(playerControl("Episodes") { showEpisodes() })
+        actions.addView(playerControl("Audio & Subtitles") { showTracks() })
+        actions.addView(playerControl("10 ⟳") { seekBy(10000) })
+        actions.addView(playerControl("Next") { playAt(index + 1); showControls() })
         overlay.addView(actions)
 
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
@@ -319,7 +324,7 @@ class PlayerActivity : Activity() {
             }
             KeyEvent.KEYCODE_MEDIA_NEXT -> { playAt(index + 1); return true }
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { playAt(index - 1); return true }
-            KeyEvent.KEYCODE_BACK -> { finish(); return true }
+            KeyEvent.KEYCODE_BACK -> { if (locked) { locked = false; showControls(); return true }; finish(); return true }
         }
         return super.onKeyDown(keyCode, event)
     }
