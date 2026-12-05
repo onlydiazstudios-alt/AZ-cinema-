@@ -576,6 +576,9 @@ class TelegramManager private constructor(context: Context) {
                 } finally {
                     if (partial.exists()) partial.delete()
                 }
+                // The verified AZLibrary copy is now the permanent TV copy. Ask TDLib to
+                // release its temporary media cache so every movie is not stored twice.
+                try { request("DeleteFile", mapOf("fileId" to fileId), 10) } catch (_: Exception) { source.delete() }
                 downloadStates[fileId] = "Saved"
             } catch (e: Exception) {
                 downloadStates[fileId] = "Failed: ${e.message ?: "unknown error"}"
