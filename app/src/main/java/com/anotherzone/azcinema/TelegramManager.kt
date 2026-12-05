@@ -36,6 +36,8 @@ class TelegramManager private constructor(context: Context) {
     @Volatile private var ready = false
     @Volatile private var lastError = ""
     @Volatile private var waitingForPhone = false
+    @Volatile private var cachedChatsJson = "[]"
+    @Volatile private var cachedChatsAt = 0L
     private val earlyUpdates = ConcurrentLinkedQueue<TdApi.Object>()
     private val initLock = Any()
 
@@ -375,8 +377,11 @@ class TelegramManager private constructor(context: Context) {
         return statusJson()
     }
 
+    @Synchronized
     fun chatsJson(): String {
         if (!ready) return JSONArray().toString()
+        val now = System.currentTimeMillis()
+        if (now - cachedChatsAt < 30000L && cachedChatsJson != "[]") return cachedChatsJson
         val ids = LinkedHashSet<Long>()
         listOf("ChatListMain", "ChatListArchive").forEach { listName ->
             try {
@@ -433,7 +438,9 @@ class TelegramManager private constructor(context: Context) {
                     .put("isBot", kind == "Bot"))
             } catch (_: Exception) { }
         }
-        return list.toString()
+        cachedChatsJson = list.toString()
+        cachedChatsAt = System.currentTimeMillis()
+        return cachedChatsJson
     }
     fun previewMessagesJson(chatId: Long): String {
         require(ready) { "Connect Telegram first" }
