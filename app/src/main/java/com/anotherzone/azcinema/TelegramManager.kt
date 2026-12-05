@@ -24,7 +24,10 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class TelegramManager private constructor(context: Context) {
     private val app = context.applicationContext
-    private val executor = Executors.newSingleThreadExecutor()
+    // Run independent Telegram file transfers in parallel. The previous single-thread executor
+    // serialized every selected movie, leaving the TV's network and storage underused.
+    // Five workers provide useful throughput without flooding TDLib or low-memory TV devices.
+    private val executor = Executors.newFixedThreadPool(5)
     private val downloadStates = ConcurrentHashMap<Int, String>()
     private val downloadNames = ConcurrentHashMap<Int, String>()
     @Volatile private var client: Client? = null
