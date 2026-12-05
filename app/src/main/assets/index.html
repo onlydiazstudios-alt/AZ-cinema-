@@ -1,181 +1,61 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AZ CINEMA</title>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AZ CINEMA</title>
 <style>
-:root{color-scheme:dark;--purple:#b77aff;--muted:#b9b2c5}*{box-sizing:border-box}
-body{margin:0;background:#08070b;color:#f7f4ff;font:16px/1.45 Arial,sans-serif}
-header{position:sticky;top:0;z-index:10;padding:17px 4vw 14px;background:linear-gradient(180deg,#09080df5,#09080de8);border-bottom:1px solid #28212f}
-.top{display:flex;align-items:center;gap:26px;flex-wrap:wrap}.brand{font-size:29px;font-weight:900;letter-spacing:4px;white-space:nowrap}.brand span{color:var(--purple)}
-.search{flex:1;min-width:220px;max-width:680px;margin-left:auto}.search input{width:100%;padding:13px 18px;border:1px solid #51415f;border-radius:30px;background:#17131e;color:white;font-size:16px}
-.tag{color:#c8bfd8;font-size:13px;margin-top:3px}.wrap{padding:0 4vw 50px}
-.hero{min-height:245px;margin:20px 0 30px;padding:28px 30px;display:flex;flex-direction:column;justify-content:flex-end;border-radius:17px;background:radial-gradient(ellipse at 78% 15%,#633d91 0,transparent 43%),linear-gradient(110deg,#251333,#100c18 65%,#171020);border:1px solid #3a294b}
-.eyebrow{color:#d6b5ff;font-weight:bold;letter-spacing:3px;font-size:12px}.hero h1{font-size:clamp(30px,5vw,48px);margin:8px 0}.hero p{color:#d4c9df;max-width:600px;margin:0}
-h2{font-size:21px;margin:27px 0 12px}.rowhead{display:flex;align-items:center;justify-content:space-between}.muted{color:var(--muted)}
-.rail{display:flex;gap:13px;overflow-x:auto;padding:4px 2px 16px;scrollbar-width:thin}
-.card{flex:0 0 190px;min-height:120px;padding:15px;border:1px solid #34283f;border-radius:12px;background:linear-gradient(145deg,#261b35,#110e17);color:white;text-align:left;cursor:pointer}
-.card:focus,button:focus,input:focus{outline:3px solid #c084fc;outline-offset:3px}.poster{height:94px;border-radius:8px;margin-bottom:10px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 70% 25%,#7146a0,#281638 60%,#110d17);font-size:31px;font-weight:900;color:#e9d9ff}
-.card strong{display:block;font-size:16px}.card small{color:#bdb1cc}
-.panel{padding:18px;border:1px solid #332544;border-radius:14px;background:#120e19;margin:18px 0}
-input,select{padding:13px;border:1px solid #594477;border-radius:10px;background:#171222;color:white;font-size:16px;max-width:100%}
-button{border:0;border-radius:10px;background:#8d4dcc;color:#fff;font-weight:bold;padding:13px 18px;font-size:15px;cursor:pointer;margin:4px}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.transfer{color:#d6b5ff;overflow-wrap:anywhere;font-weight:bold}
-.folder{margin:12px 0;padding:14px 16px;border:1px solid #30243b;border-radius:12px;background:#100d16}
-.folderhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.folderhead strong{font-size:18px}
-.deletebtn{background:#54232b;border:1px solid #9b4551;padding:8px 11px;font-size:12px}.episode{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #2a2232;margin-top:8px}
-.notice{color:#aaa0b5;font-size:13px;margin-top:25px}.foot{border-top:1px solid #2a2038;padding:20px 4vw;color:#968ba6;font-size:13px}
-[hidden]{display:none!important}
-</style></head><body>
-<header><div class="top"><div><div class="brand">AZ <span>CINEMA</span></div><div class="tag">Your screen. Your zone.</div></div><div class="search"><input id="search" type="search" placeholder="⌕  Search movies, shows and episodes…" aria-label="Search movies, shows and episodes"></div></div></header>
-<main class="wrap">
-<section class="hero"><div class="eyebrow">ANOTHER ZONE ORIGINAL EXPERIENCE</div><h1>Welcome to your cinema.</h1><p>Your movies and shows, organised in one place. Pick up where you left off, browse your folders, or send new videos from your phone.</p></section>
-<section class="panel"><div class="rowhead"><div><div class="eyebrow">AZ CINEMA UPDATES</div><h2 style="margin:6px 0">Keep your cinema updated</h2></div><div class="poster" style="width:64px;height:64px;margin:0">↻</div></div><p class="muted">Check GitHub for the latest signed AZ CINEMA release and install it directly on this TV. No phone transfer is needed. Android may ask you to allow AZ CINEMA to install updates and confirm each installation.</p><button onclick="bridge().updateApp()">CHECK FOR UPDATES</button></section>
-<section class="panel" id="newMovieScanner"><div class="rowhead"><div><div class="eyebrow">TELEGRAM DISCOVERY</div><h2 style="margin:6px 0">Find new movies & episodes</h2></div><div class="poster" style="width:64px;height:64px;margin:0">↻</div></div><p class="muted">Scan your selected Telegram sources for new video posts. Nothing downloads until you choose it.</p><button id="scanMoviesButton" onclick="startMovieScan()">CHECK FOR NEW MOVIES</button><p id="scanMoviesStatus" class="muted" aria-live="polite">Ready to check your selected sources.</p><div id="scanMovieResults"></div></section>
-<div class="rowhead"><h2>My Movies</h2><span class="muted" id="movieCount"></span></div><section class="rail" id="movies"><span class="muted">Loading your library…</span></section>
-<div class="rowhead"><h2>TV Shows</h2><span class="muted" id="showCount"></span></div><section id="showsLibrary"><span class="muted">Loading your library…</span></section>
-<h2>Telegram</h2>
-<section class="panel" style="background:linear-gradient(120deg,#17102a,#10121d);border-color:#49346a">
-<div class="rowhead"><div><div class="eyebrow">TELEGRAM IN AZ CINEMA</div><h2 style="margin:6px 0">Your Telegram library</h2></div><div class="poster" style="width:72px;height:72px;margin:0;border-radius:50%">✈</div></div>
-<div class="row" style="align-items:center;margin:12px 0"><img id="telegramQr" alt="Telegram login QR code" style="width:170px;height:170px;background:white;border-radius:12px;padding:8px;object-fit:contain"><div style="max-width:440px"><strong id="telegramStatus">Starting secure Telegram connection…</strong><p class="muted">On your iPhone, open Telegram → Settings → Devices → Link Desktop Device, then scan this QR code. This authorises AZ CINEMA on your TV. Your chats and selected video downloads will then appear in the iPhone companion.</p></div></div>
-<button id="refreshTelegramButton" onclick="refreshTelegramLogin(true)">REFRESH LOGIN STATUS</button>
-<button onclick="telegramQrLogin()">START QR LOGIN</button>
-<div class="row" style="align-items:center;margin-top:14px"><input id="telegramPhone" type="tel" placeholder="+2348012345678" aria-label="Telegram phone number" style="flex:1;min-width:220px"><button onclick="telegramPhoneLogin()">USE PHONE LOGIN</button></div>
-<div id="telegramCodeBox" class="row" style="display:none;align-items:center;margin-top:10px"><input id="telegramCode" inputmode="numeric" placeholder="Telegram login code" aria-label="Telegram login code" style="flex:1;min-width:180px"><button onclick="telegramCodeLogin()">SUBMIT CODE</button></div>
-<div id="telegramPasswordBox" class="row" style="display:none;align-items:center;margin-top:10px"><input id="telegramPassword" type="password" placeholder="Telegram two-step password" aria-label="Telegram two-step password" style="flex:1;min-width:180px"><button onclick="telegramPasswordLogin()">SUBMIT PASSWORD</button></div>
-<button class="deletebtn" onclick="bridge().openTelegram()">OPEN TELEGRAM WEB BACKUP</button>
-<p class="muted" style="font-size:13px">Telegram login is handled by Telegram's official QR confirmation. The local Telegram database is encrypted on the TV.</p>
+:root{color-scheme:dark;--bg:#08090d;--panel:#11131a;--panel2:#191b25;--line:#292d38;--text:#f6f5f8;--muted:#9ca1ad;--violet:#a879e8;--violet2:#7451b5;--red:#d92f4c}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Arial,sans-serif}
+header{position:sticky;top:0;z-index:20;background:#090a0eeF;border-bottom:1px solid #242630;padding:13px 4vw;backdrop-filter:blur(16px)}
+.top{display:flex;align-items:center;gap:28px}.brand{font-size:25px;font-weight:950;letter-spacing:3px;white-space:nowrap}.brand span{color:var(--violet)}nav{display:flex;gap:20px;align-items:center;flex:1}nav button{background:none;color:#b7bac4;padding:9px 2px;border-radius:0;font-size:14px}nav button.active,nav button:focus{color:#fff;border-bottom:2px solid var(--violet)}button{border:0;border-radius:8px;padding:11px 16px;background:#282b36;color:white;font-weight:700;cursor:pointer}button.primary{background:linear-gradient(105deg,#9b66dc,#7655bd)}button:focus,a:focus,input:focus{outline:3px solid #b98bf4;outline-offset:3px}button:disabled{opacity:.45}
+.search{width:min(260px,28vw)}.search input,input{width:100%;background:#171922;color:white;border:1px solid #343744;border-radius:8px;padding:11px 13px;font-size:15px}
+main{padding-bottom:50px}.page{display:none}.page.active{display:block}.hero{min-height:390px;padding:45px 5vw 36px;display:flex;align-items:flex-end;position:relative;overflow:hidden;background:radial-gradient(ellipse at 76% 25%,#65408e 0,transparent 33%),radial-gradient(ellipse at 70% 100%,#36204e 0,transparent 48%),linear-gradient(110deg,#15121c,#0a0b10 68%);border-bottom:1px solid #28212f}
+.hero:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#08090d 0%,#08090dbb 48%,transparent 100%);pointer-events:none}.hero-copy{position:relative;z-index:1;max-width:590px}.eyebrow{font-size:11px;letter-spacing:2.4px;color:#c4a2f0;font-weight:800}.hero h1{font-size:clamp(34px,5vw,60px);line-height:1.02;margin:13px 0 12px;max-width:570px}.hero p{color:#c4c5ce;max-width:510px;font-size:16px}.hero-actions{display:flex;gap:10px;margin-top:22px}.hero-art{position:absolute;right:7%;top:12%;width:34%;height:76%;border-radius:18px;background:linear-gradient(145deg,#51316c,#202b46 54%,#11141d);box-shadow:0 22px 80px #0009;transform:rotate(2deg);border:1px solid #ffffff20}.hero-art:before{content:"ANOTHER\A ZONE";white-space:pre;position:absolute;right:18px;bottom:22px;font-size:clamp(18px,3vw,38px);font-weight:900;letter-spacing:4px;text-align:right;color:#ffffffbd}
+.content{padding:0 4vw}.section-head{display:flex;justify-content:space-between;align-items:center;margin:26px 0 12px}.section-head h2{font-size:21px;margin:0}.muted{color:var(--muted)}.rail{display:flex;gap:14px;overflow-x:auto;padding:5px 3px 16px;scrollbar-width:thin}.movie{flex:0 0 174px;text-align:left;background:none;padding:0;border-radius:10px;overflow:hidden}.poster{height:220px;border-radius:9px;display:flex;align-items:flex-end;padding:13px;background:linear-gradient(150deg,var(--art1,#45305e),var(--art2,#182033));position:relative;overflow:hidden;border:1px solid #ffffff17;box-shadow:0 8px 24px #0005}.poster:before{content:"";position:absolute;width:170px;height:170px;border:1px solid #ffffff22;border-radius:50%;right:-55px;top:-45px;box-shadow:0 0 0 18px #ffffff08,0 0 0 40px #ffffff05}.poster b{position:relative;font-size:22px;letter-spacing:1px;text-shadow:0 2px 10px #000}.movie strong{display:block;padding:9px 2px 0;font-size:14px}.movie small{display:block;padding:3px 2px;color:var(--muted);font-size:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin:18px 0}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.folder{border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0;background:#101219}.folderhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.episode{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #282b34;margin-top:8px}.deletebtn{background:#49232d;color:#ffc5cd;padding:8px 11px;font-size:12px}.status{font-size:13px;color:var(--muted);margin-top:12px}.scan-result{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.scan-result input{width:20px}.qr{width:150px;height:150px;object-fit:contain;background:white;border-radius:8px;padding:6px}.field{min-width:220px;flex:1}.hidden{display:none!important}
+@media(max-width:760px){.top{flex-wrap:wrap;gap:12px}nav{order:3;width:100%;overflow:auto;gap:16px}.search{margin-left:auto}.hero{min-height:340px}.hero-art{right:3%;width:40%;opacity:.65}.movie{flex-basis:140px}.poster{height:180px}}
+</style></head>
+<body>
+<header><div class="top"><div class="brand">AZ <span>CINEMA</span></div><nav><button class="active" data-page="home" onclick="showPage('home')">Home</button><button data-page="library" onclick="showPage('library')">My Library</button><button data-page="discover" onclick="showPage('discover')">Discover</button><button data-page="downloads" onclick="showPage('downloads')">Downloads</button><button data-page="settings" onclick="showPage('settings')">Settings</button></nav><div class="search"><input id="search" type="search" placeholder="Search your library…" aria-label="Search your library"></div></div></header>
+<main>
+<section class="page active" id="page-home">
+<div class="hero"><div class="hero-art"></div><div class="hero-copy"><div class="eyebrow">ANOTHER ZONE PRESENTS</div><h1>Your screen.<br>Your zone.</h1><p>A quieter, more cinematic home for the films and series you choose. Pick up where you left off or explore your own library.</p><div class="hero-actions"><button class="primary" onclick="showPage('library')">▶  Explore library</button><button onclick="showPage('discover')">Find something new</button></div></div></div>
+<div class="content"><div class="section-head"><h2>Recently added</h2><span class="muted" id="movieCount"></span></div><div class="rail" id="movies"><span class="muted">Loading your library…</span></div><div class="section-head"><h2>Continue watching</h2><span class="muted">Your collection</span></div><div class="rail" id="continueRail"><span class="muted">Your recent titles will appear here.</span></div><div class="section-head"><h2>TV Shows</h2><span class="muted" id="showCount"></span></div><div id="showsLibrary"><span class="muted">Loading shows…</span></div></div>
 </section>
-<h2>Play from a link</h2><section class="panel"><p class="muted">Paste a direct MP4 or compatible HLS (.m3u8) link. Webpage links and protected streams may not work in the built-in player.</p><div class="row"><input id="url" type="url" style="flex:1;min-width:220px" placeholder="https://example.com/movie.mp4"><button onclick="playLink()">PLAY LINK</button></div></section>
-<h2>Control downloads from your phone</h2><section class="panel"><p class="muted">Connect your phone and TV to the same Wi-Fi, then scan this QR code to open the AZ CINEMA mobile companion. Browse your Telegram chats, select videos and let the TV download them directly. TV episodes named like <b>Family_Guy_S01E01_…</b> are automatically filed into show and season folders.</p><div class="row" style="align-items:center;margin:12px 0"><img id="transferQr" alt="Scan to pair your phone with AZ CINEMA" style="width:180px;height:180px;background:white;border-radius:12px;padding:8px;object-fit:contain"><div style="max-width:420px"><strong>Open your mobile companion</strong><p class="muted">Scan with your iPhone camera. The private link opens in Safari while your phone and TV are on the same Wi-Fi network.</p><div class="transfer" id="transfer">Starting local transfer…</div></div></div><p class="muted">The TV downloads and stores its own copy directly from Telegram. Your iPhone is only the remote control; it does not need to download or upload the movie files.</p></section>
-<h2>Discover</h2><section class="rail" id="catalogue">
-<a class="card" href="https://www.justwatch.com/ng/search?q=Family%20Guy"><div class="poster">FG</div><strong>Family Guy</strong><small>Viewing options</small></a>
-<a class="card" href="https://www.justwatch.com/ng/search?q=American%20Dad"><div class="poster">AD</div><strong>American Dad!</strong><small>Viewing options</small></a>
-<a class="card" href="https://www.justwatch.com/ng/search?q=The%20Simpsons"><div class="poster">TS</div><strong>The Simpsons</strong><small>Viewing options</small></a>
-<a class="card" href="https://www.justwatch.com/ng/search?q=Rick%20and%20Morty"><div class="poster">RM</div><strong>Rick and Morty</strong><small>Viewing options</small></a>
-<a class="card" href="https://www.justwatch.com/ng/search?q=Bob%27s%20Burgers"><div class="poster">BB</div><strong>Bob's Burgers</strong><small>Viewing options</small></a>
-<a class="card" href="https://www.justwatch.com/ng/search?q=South%20Park"><div class="poster">SP</div><strong>South Park</strong><small>Viewing options</small></a>
-</section>
-<h2>Free movie services</h2><section class="rail">
-<a class="card" href="https://www.justwatch.com/ng"><div class="poster">JW</div><strong>JustWatch Nigeria</strong><small>Find legal streaming options</small></a>
-<a class="card" href="https://www.youtube.com/movies"><div class="poster">YT</div><strong>YouTube Movies</strong><small>Official movie service</small></a>
-<a class="card" href="https://www.plex.tv/watch-free/"><div class="poster">P</div><strong>Plex</strong><small>Free ad-supported titles</small></a>
-<a class="card" href="https://tubitv.com/"><div class="poster">T</div><strong>Tubi</strong><small>Check regional availability</small></a>
-</section>
-<p class="notice">AZ CINEMA plays locally transferred video files and compatible direct media URLs. Provider links open their official services; availability varies by region.</p>
-</main><footer class="foot">ANOTHER ZONE · DIAZ DIMENSION · 707</footer>
+<section class="page content" id="page-library"><div class="section-head"><h2>My Library</h2><span class="muted">Stored on this TV</span></div><h3>Movies</h3><div class="rail" id="libraryMovies"></div><h3>Series & episodes</h3><div id="libraryShows"></div><p class="status" id="storageStatus"></p></section>
+<section class="page content" id="page-discover"><div class="section-head"><h2>Discover from your sources</h2><span class="muted">Telegram · TV only</span></div><div class="panel"><div class="eyebrow">SOURCE SCAN</div><h2>Find new movies & episodes</h2><p class="muted">Check your saved Telegram sources. Review the results, select only what you want, and download directly to this TV.</p><button class="primary" id="scanMoviesButton" onclick="startMovieScan()">CHECK FOR NEW MOVIES</button><p id="scanMoviesStatus" class="status">Ready to check your selected sources.</p><div id="scanMovieResults"></div></div></section>
+<section class="page content" id="page-downloads"><div class="section-head"><h2>Downloads</h2><span class="muted">Saved to this TV</span></div><div class="panel"><div class="eyebrow">DOWNLOAD QUEUE</div><h3>Transfer activity</h3><div id="downloadQueue" class="muted">No active downloads.</div><button onclick="refreshDownloads()">Refresh status</button></div><div class="panel"><div class="eyebrow">STORAGE</div><h3>TV library storage</h3><p id="storageStatusDownloads" class="status">Calculating library size…</p><p class="muted">Downloads are stored on the TV. Removing a title from your library permanently deletes that video file.</p></div></section>
+<section class="page content" id="page-settings"><div class="section-head"><h2>Settings & connection</h2></div><div class="panel"><div class="eyebrow">TELEGRAM CONNECTION</div><h3 id="telegramStatus">Starting Telegram…</h3><div class="row"><img id="telegramQr" class="qr" alt="Telegram login QR"><div class="field"><p class="muted">Link Telegram using its official QR confirmation. Your chats and selected videos stay on the TV.</p><button id="refreshTelegramButton" onclick="refreshTelegramLogin(true)">REFRESH LOGIN STATUS</button> <button onclick="telegramQrLogin()">START QR LOGIN</button></div></div><div class="row" style="margin-top:12px"><input id="telegramPhone" class="field" type="tel" placeholder="+234…"><button onclick="telegramPhoneLogin()">USE PHONE LOGIN</button></div><div id="telegramCodeBox" class="row hidden"><input id="telegramCode" class="field" inputmode="numeric" placeholder="Telegram login code"><button onclick="telegramCodeLogin()">SUBMIT CODE</button></div><div id="telegramPasswordBox" class="row hidden"><input id="telegramPassword" class="field" type="password" placeholder="Two-step password"><button onclick="telegramPasswordLogin()">SUBMIT PASSWORD</button></div></div><div class="panel"><div class="eyebrow">PHONE COMPANION</div><h3>Connect your iPhone</h3><div class="row"><img id="transferQr" class="qr" alt="Pairing QR"><div class="field"><p class="muted">Open the link in Safari while your phone and TV share the same Wi-Fi. Your phone is only a remote control; video files download directly to the TV.</p><div id="transfer" class="status"></div></div></div></div><div class="panel"><div class="eyebrow">APP UPDATES</div><h3>Keep AZ CINEMA current</h3><p class="muted">Check for a signed update. Existing app data and your library are kept during a normal update.</p><button class="primary" onclick="bridge().updateApp()">CHECK FOR UPDATES</button></div></section>
+</main>
 <script>
-const bridge=()=>window.AZCinema;let allItems=[];
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function playLink(){const u=document.getElementById('url').value.trim();if(!/^https?:\/\//i.test(u)){alert('Enter a valid http or https video URL');return}bridge().playUrl(u)}
-function playCategory(c,i){bridge().playCategory(c,i)}
-function playFolder(show,season,i){
- try{
-  // Folder names are URL-encoded before being embedded in inline onclick
-  // handlers. Decode them before crossing the Android JavaScript bridge,
-  // otherwise paths containing spaces or punctuation never resolve.
-  bridge().playFolder(decodeURIComponent(show),decodeURIComponent(season),Number(i)||0);
- }catch(e){
-  console.error("AZ CINEMA playback request failed",e);
-  alert("Could not open this season. Please try again.");
- }
-}
+const bridge=()=>window.AZCinema;let allMovies=[],allShows=[],scannedMovies=[];
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function enc(s){return encodeURIComponent(s).replace(/'/g,'%27')}
-function deleteMovie(path,name){const p=decodeURIComponent(path),n=decodeURIComponent(name);if(!confirm('Delete "'+n+'" from AZ CINEMA? This cannot be undone.'))return;if(!bridge().deleteVideo(p)){alert('Could not delete this file.');return}refresh()}
-function deleteShow(show,season){const s=decodeURIComponent(show),t=decodeURIComponent(season);if(!confirm('Delete '+s+(t?' / '+t:' and all its seasons')+' from AZ CINEMA? This cannot be undone.'))return;if(!bridge().deleteFolder(s,t)){alert('Could not delete this folder.');return}refresh()}
-function renderMovies(){const items=JSON.parse(bridge().getVideosJson('Movies'));const box=document.getElementById('movies');document.getElementById('movieCount').textContent=items.length+' titles';if(!items.length){box.innerHTML='<span class="muted">Your movie shelf is empty. Upload films from your phone below.</span>';return}box.innerHTML=items.map((v,i)=>'<div class="card moviecard" data-search="'+esc(v.name.toLowerCase())+'"><button style="width:100%;background:transparent;padding:0;margin:0;text-align:left" onclick="playCategory(\'Movies\','+i+')"><div class="poster">▶</div><strong>'+esc(v.name)+'</strong><small>'+esc(v.sizeLabel)+(v.isMkv?' · MKV':'')+'</small></button><button class="deletebtn" onclick="deleteMovie(\''+enc(v.path)+'\',\''+enc(v.name)+'\')">DELETE</button></div>').join('')}
-function renderShows(){const items=JSON.parse(bridge().getVideosJson('TV Shows'));const box=document.getElementById('showsLibrary');const groups={};items.forEach(v=>{const show=v.show||'Other videos';const season=v.season||'Unsorted';groups[show]=groups[show]||{};groups[show][season]=groups[show][season]||[];groups[show][season].push(v)});document.getElementById('showCount').textContent=Object.keys(groups).length+' folders';if(!items.length){box.innerHTML='<p class="muted">No shows yet. Upload episode files named with S01E01-style episode numbers to sort them automatically.</p>';return}box.innerHTML=Object.keys(groups).sort().map(show=>'<section class="folder showfolder" data-search="'+esc(show.toLowerCase())+'"><div class="folderhead"><strong>▰ '+esc(show)+'</strong><span class="muted">'+Object.values(groups[show]).reduce((n,a)=>n+a.length,0)+' episodes</span><button class="deletebtn" onclick="deleteShow(\''+enc(show)+'\',\'\')">DELETE SHOW</button></div>'+Object.keys(groups[show]).sort((a,b)=>Number((a.match(/\d+/)||[0])[0])-Number((b.match(/\d+/)||[0])[0])).map(season=>'<div class="folder"><div class="folderhead"><strong>▸ '+esc(season)+'</strong><button onclick="playFolder(\''+enc(show)+'\',\''+enc(season)+'\',0)">PLAY SEASON</button><button class="deletebtn" onclick="deleteShow(\''+enc(show)+'\',\''+enc(season)+'\')">DELETE SEASON</button></div>'+groups[show][season].map((v,i)=>'<div class="episode" data-search="'+esc(v.name.toLowerCase())+'"><span>'+esc(v.name.substring(0,v.name.lastIndexOf('.')).replace(/^\d+_/,'').replace(/_/g,' '))+'<br><small class="muted">'+esc(v.sizeLabel)+(v.isMkv?' · MKV':'')+'</small></span><button onclick="playFolder(\''+enc(show)+'\',\''+enc(season)+'\','+i+')">PLAY</button><button class="deletebtn" onclick="deleteMovie(\''+enc(v.path)+'\',\''+enc(v.name)+'\')">DELETE</button></div>').join('')+'</div>').join('')+'</section>').join('')}
+function showPage(name){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===name));if(name==='downloads')refreshDownloads();if(name==='discover')pollMovieScan()}
+function playLink(){const u=prompt('Enter a direct video URL');if(u&&/^https?:\/\//i.test(u))bridge().playUrl(u)}
+function playCategory(c,i){bridge().playCategory(c,i)}
+function playFolder(show,season,i){try{bridge().playFolder(decodeURIComponent(show),decodeURIComponent(season),Number(i)||0)}catch(e){console.error(e);}}
+function deleteMovie(path,name){if(!confirm('Delete "'+name+'" from this TV? This cannot be undone.'))return;if(!bridge().deleteVideo(decodeURIComponent(path))){alert('Could not delete this file.');return}refreshLibrary()}
+function deleteShow(show,season){if(!confirm('Delete '+decodeURIComponent(show)+(season?' / '+decodeURIComponent(season):' and all seasons')+'?'))return;if(!bridge().deleteFolder(decodeURIComponent(show),decodeURIComponent(season))){alert('Could not delete this folder.');return}refreshLibrary()}
+function movieCard(v,i,c){return '<button class="movie" onclick="playCategory(\''+c+'\','+i+')"><div class="poster" style="--art1:'+['#46305f','#34445f','#593747','#344b4a','#55452d'][i%5]+'"><b>▶</b></div><strong>'+esc(v.name)+'</strong><small>'+esc(v.sizeLabel)+(v.isMkv?' · MKV':'')+'</small></button>'}
+function renderMovies(){allMovies=JSON.parse(bridge().getVideosJson('Movies'));document.getElementById('movieCount').textContent=allMovies.length+' titles';const cards=allMovies.map((v,i)=>movieCard(v,i,'Movies')).join('')||'<span class="muted">Your movie shelf is empty. Discover videos from your saved sources.</span>';document.getElementById('movies').innerHTML=cards;document.getElementById('libraryMovies').innerHTML=cards;document.getElementById('continueRail').innerHTML=allMovies.slice(0,8).map((v,i)=>movieCard(v,i,'Movies')).join('')||'<span class="muted">No titles yet.</span>'}
+function renderShows(){allShows=JSON.parse(bridge().getVideosJson('TV Shows'));const groups={};allShows.forEach(v=>{let s=v.show||'Other videos',t=v.season||'Unsorted';(groups[s]??={})[t]??=[];groups[s][t].push(v)});document.getElementById('showCount').textContent=Object.keys(groups).length+' series';let html=Object.keys(groups).sort().map(show=>'<section class="folder showfolder" data-search="'+esc(show.toLowerCase())+'"><div class="folderhead"><strong>'+esc(show)+'</strong><span class="muted">'+Object.values(groups[show]).reduce((n,a)=>n+a.length,0)+' episodes</span><button class="deletebtn" onclick="deleteShow(\''+enc(show)+'\',\'\')">DELETE</button></div>'+Object.keys(groups[show]).sort().map(season=>'<div class="folder"><div class="folderhead"><strong>'+esc(season)+'</strong><button class="primary" onclick="playFolder(\''+enc(show)+'\',\''+enc(season)+'\',0)">PLAY SEASON</button><button class="deletebtn" onclick="deleteShow(\''+enc(show)+'\',\''+enc(season)+'\')">DELETE</button></div>'+groups[show][season].map((v,i)=>'<div class="episode"><span>'+esc(v.name)+'<br><small class="muted">'+esc(v.sizeLabel)+'</small></span><button onclick="playFolder(\''+enc(show)+'\',\''+enc(season)+'\','+i+')">PLAY</button></div>').join('')+'</div>').join('')+'</section>').join('')||'<p class="muted">No TV shows yet.</p>';document.getElementById('showsLibrary').innerHTML=html;document.getElementById('libraryShows').innerHTML=html}
+function refreshLibrary(){renderMovies();renderShows();updateStorage()}
+function fmtBytes(n){if(n>=1073741824)return (n/1073741824).toFixed(2)+' GB';if(n>=1048576)return (n/1048576).toFixed(0)+' MB';return (n/1024).toFixed(0)+' KB'}function updateStorage(){try{const s=JSON.parse(bridge().getStorageJson());const label=s.videoCount+' videos · '+fmtBytes(s.libraryBytes)+' in your library · '+fmtBytes(s.freeBytes)+' free on this storage';document.getElementById('storageStatus').textContent=label;document.getElementById('storageStatusDownloads').textContent=label}catch(e){const label=(allMovies.length+allShows.length)+' videos in your AZ CINEMA library';document.getElementById('storageStatus').textContent=label;document.getElementById('storageStatusDownloads').textContent=label}}
 let scanPoll=null;
-function startMovieScan(){
- const b=bridge(),btn=document.getElementById("scanMoviesButton"),status=document.getElementById("scanMoviesStatus"),results=document.getElementById("scanMovieResults");
- try{const s=JSON.parse(b.startMovieScan());btn.disabled=true;btn.textContent="SCANNING…";status.textContent=s.message||"Starting scan…";results.innerHTML="";
- if(scanPoll)clearInterval(scanPoll);scanPoll=setInterval(pollMovieScan,1200);pollMovieScan();
- }catch(e){btn.disabled=false;btn.textContent="CHECK FOR NEW MOVIES";status.textContent="Could not start scan: "+e.message;}
-}
-function pollMovieScan(){
- const b=bridge(),btn=document.getElementById("scanMoviesButton"),status=document.getElementById("scanMoviesStatus");
- try{const s=JSON.parse(b.getMovieScanStatus());status.textContent=s.message+" · "+(s.checked||0)+"/"+(s.total||0)+" sources · "+(s.found||0)+" new videos";
- if(!s.running){clearInterval(scanPoll);scanPoll=null;btn.disabled=false;btn.textContent="CHECK FOR NEW MOVIES";renderScannedMovies(JSON.parse(b.getMovieScanResults()));}
- }catch(e){status.textContent="Scan status unavailable: "+e.message;btn.disabled=false;btn.textContent="CHECK FOR NEW MOVIES";if(scanPoll)clearInterval(scanPoll);}
-}
-function renderScannedMovies(items){
- const box=document.getElementById("scanMovieResults");if(!items.length){box.innerHTML="<p class=muted>No new videos found in the selected sources.</p>";return;}
- box.innerHTML="<h3>New discoveries · "+items.length+"</h3>"+items.map((x,i)=>"<label class=episode><input type=checkbox data-scan-index="+i+"><span>"+esc(x.name)+"<br><small class=muted>"+esc(x.source)+" · "+(Number(x.size)/1048576).toFixed(1)+" MB</small></span></label>").join("")+"<button onclick=downloadScannedMovies()>DOWNLOAD SELECTED TO TV</button>";
- window.azScannedMovies=items;
-}
-function downloadScannedMovies(){const items=window.azScannedMovies||[],checks=document.querySelectorAll("#scanMovieResults input:checked");let n=0;for(const el of checks){const x=items[Number(el.dataset.scanIndex)];try{bridge().enqueueTelegramDownload(x.fileId,x.name);n++;}catch(e){}}document.getElementById("scanMoviesStatus").textContent=n+" selected item(s) queued on the TV.";document.getElementById("scanMovieResults").innerHTML="";refresh();}
-function refresh(){document.getElementById('transfer').textContent=bridge().getTransferUrl();document.getElementById('transferQr').src=bridge().getTransferQrDataUrl();renderMovies();renderShows();refreshTelegramLogin()}
-function refreshTelegramLogin(force=false){try{const b=bridge();if(!b){document.getElementById('telegramStatus').textContent='AZ CINEMA bridge is unavailable';return}const button=document.getElementById('refreshTelegramButton');if(force&&button){button.disabled=true;button.textContent='REFRESHING…'}const raw=force&&b.refreshTelegramStatus?b.refreshTelegramStatus():b.getTelegramStatusJson();const s=JSON.parse(raw);document.getElementById('telegramStatus').textContent=s.state+(s.error?' · '+s.error:'');const qr=bridge().getTelegramQrDataUrl();document.getElementById('telegramQr').src=qr||'';if(!qr)document.getElementById('telegramQr').style.visibility='hidden';else document.getElementById('telegramQr').style.visibility='visible';const state=(s.state||'').toLowerCase();if(button){button.disabled=false;button.textContent='REFRESH LOGIN STATUS'}document.getElementById('telegramCodeBox').style.display=state.includes('login code')||state.includes('sent a login code')?'flex':'none';document.getElementById('telegramPasswordBox').style.display=state.includes('two-step verification')?'flex':'none';}catch(e){const button=document.getElementById('refreshTelegramButton');if(button){button.disabled=false;button.textContent='REFRESH LOGIN STATUS'}document.getElementById('telegramStatus').textContent='Telegram status unavailable: '+(e.message||e);}}
-function telegramQrLogin(){try{bridge().startTelegramQrLogin();refreshTelegramLogin();}catch(e){alert('Telegram QR login failed: '+e.message);}}
-function telegramPhoneLogin(){try{bridge().submitTelegramPhone(document.getElementById('telegramPhone').value.trim());refreshTelegramLogin();}catch(e){alert('Telegram phone login failed: '+e.message);}}
-function telegramCodeLogin(){try{bridge().submitTelegramCode(document.getElementById('telegramCode').value.trim());refreshTelegramLogin();}catch(e){alert('Telegram code was not accepted: '+e.message);}}
-function telegramPasswordLogin(){try{bridge().submitTelegramPassword(document.getElementById('telegramPassword').value);refreshTelegramLogin();}catch(e){alert('Telegram password was not accepted: '+e.message);}}
-setInterval(refreshTelegramLogin,4000);
-// TV-safe text entry: fields stay read-only while navigating. The on-screen
-// keyboard is enabled only after the user explicitly selects a field.
-document.querySelectorAll('input').forEach(input=>{
-  input.readOnly=true;
-  input.setAttribute('aria-readonly','true');
-  input.addEventListener('click',()=>{
-    if(input.dataset.keyboardActive==='true')return;
-    input.blur();
-    input.readOnly=false;
-    input.dataset.keyboardActive='true';
-    input.setAttribute('aria-readonly','false');
-    setTimeout(()=>{input.focus();},0);
-  });
-  input.addEventListener('blur',()=>{
-    setTimeout(()=>{
-      if(document.activeElement!==input){
-        input.readOnly=true;
-        input.dataset.keyboardActive='false';
-        input.setAttribute('aria-readonly','true');
-      }
-    },120);
-  });
-});
-// Android TV spatial navigation (Netflix-style):
-// DPAD moves focus to the nearest visible control in that direction.
-// OK/Enter keeps the browser's native click behaviour. Scrolling follows focus.
-(function installTvNavigation(){
-  const selector='button,a[href],input,select,textarea,[tabindex]:not([tabindex="-1"])';
-  const isVisible=el=>!!(el.getClientRects().length)&&getComputedStyle(el).visibility!=='hidden'&&!el.disabled;
-  const getItems=()=>Array.from(document.querySelectorAll(selector)).filter(el=>isVisible(el)&&!el.closest('[hidden]'));
-  const keyMap={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'};
-  document.addEventListener('keydown',event=>{
-    const dir=keyMap[event.key]||(event.keyCode===19?'up':event.keyCode===20?'down':event.keyCode===21?'left':event.keyCode===22?'right':null);
-    if(!dir)return;
-    const active=document.activeElement;
-    const editing=active&&active.matches('input:not([readonly]),textarea,select');
-    // Preserve normal text-cursor movement while a field is actively being edited.
-    if(editing&&(dir==='left'||dir==='right'))return;
-    const items=getItems();
-    const current=items.includes(active)?active:null;
-    const origin=current?current.getBoundingClientRect():{left:window.innerWidth/2,right:window.innerWidth/2,top:window.innerHeight/2,bottom:window.innerHeight/2};
-    const cx=(origin.left+origin.right)/2,cy=(origin.top+origin.bottom)/2;
-    let best=null,bestScore=Infinity;
-    for(const el of items){
-      if(el===current)continue;
-      const r=el.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
-      const dx=x-cx,dy=y-cy;
-      const primary=dir==='left'?-dx:dir==='right'?dx:dir==='up'?-dy:dy;
-      if(primary<=3)continue;
-      const cross=(dir==='left'||dir==='right')?Math.abs(dy):Math.abs(dx);
-      const score=primary+cross*1.65+(cross>primary?cross*0.35:0);
-      if(score<bestScore){bestScore=score;best=el;}
-    }
-    if(best){
-      event.preventDefault();event.stopPropagation();
-      best.focus({preventScroll:true});
-      best.scrollIntoView({behavior:'smooth',block:'nearest',inline:'nearest'});
-    }else if(dir==='up'||dir==='down'){
-      // At the edge of a section, continue scrolling without stealing focus
-      // or jumping back to the sticky search header.
-      const amount=Math.max(100,Math.round(window.innerHeight*0.42))*(dir==='down'?1:-1);
-      const before=window.scrollY;
-      window.scrollBy({top:amount,behavior:'smooth'});
-      if(window.scrollY!==before)event.preventDefault();
-    }
-  },true);
-})();
-const searchBox=document.getElementById('search');
-searchBox.addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.moviecard,.showfolder,.episode').forEach(el=>{el.hidden=!!q&&!el.innerText.toLowerCase().includes(q)&&!(el.dataset.search||'').includes(q)});document.querySelectorAll('#catalogue .card').forEach(el=>el.hidden=!!q&&!el.innerText.toLowerCase().includes(q))});
-setTimeout(refresh,600);
+function startMovieScan(){const btn=document.getElementById('scanMoviesButton');try{let s=JSON.parse(bridge().startMovieScan());btn.disabled=true;btn.textContent='SCANNING…';document.getElementById('scanMoviesStatus').textContent=s.message||'Starting scan…';document.getElementById('scanMovieResults').innerHTML='';if(scanPoll)clearInterval(scanPoll);scanPoll=setInterval(pollMovieScan,1200);pollMovieScan()}catch(e){btn.disabled=false;document.getElementById('scanMoviesStatus').textContent='Could not start scan: '+e.message}}
+function pollMovieScan(){try{let s=JSON.parse(bridge().getMovieScanStatus());document.getElementById('scanMoviesStatus').textContent=s.message+' · '+(s.checked||0)+'/'+(s.total||0)+' sources · '+(s.found||0)+' found';if(!s.running){if(scanPoll)clearInterval(scanPoll);scanPoll=null;document.getElementById('scanMoviesButton').disabled=false;document.getElementById('scanMoviesButton').textContent='CHECK FOR NEW MOVIES';renderScannedMovies(JSON.parse(bridge().getMovieScanResults()))}}catch(e){document.getElementById('scanMoviesStatus').textContent='Scan status unavailable: '+e.message}}
+function renderScannedMovies(items){scannedMovies=items;const box=document.getElementById('scanMovieResults');if(!items.length){box.innerHTML='<p class="muted">No new videos found. Try saving more sources or scanning again.</p>';return}box.innerHTML='<h3>New discoveries · '+items.length+'</h3>'+items.map((x,i)=>'<label class="scan-result"><input type="checkbox" data-scan-index="'+i+'"><span><b>'+esc(x.name)+'</b><br><small class="muted">'+esc(x.source)+' · '+(Number(x.size)/1048576).toFixed(1)+' MB</small></span></label>').join('')+'<button class="primary" onclick="downloadScannedMovies()">DOWNLOAD SELECTED TO TV</button>'}
+function downloadScannedMovies(){const checks=document.querySelectorAll('#scanMovieResults input:checked');let n=0;for(const el of checks){const x=scannedMovies[Number(el.dataset.scanIndex)];try{bridge().enqueueTelegramDownload(x.fileId,x.name);n++}catch(e){}}document.getElementById('scanMoviesStatus').textContent=n+' selected item(s) queued on this TV.';document.getElementById('scanMovieResults').innerHTML='';refreshDownloads()}
+function refreshDownloads(){try{const s=JSON.parse(bridge().getTelegramStatusJson()),a=s.downloads||[];document.getElementById('downloadQueue').innerHTML=a.length?a.map(x=>'<div class="episode"><span><b>'+esc(x.name)+'</b><br><small class="muted">'+esc(x.status)+'</small></span></div>').join(''):'No active downloads.'}catch(e){document.getElementById('downloadQueue').textContent='Download status unavailable.'}updateStorage()}
+function refreshTelegramLogin(force=false){try{const b=bridge(),button=document.getElementById('refreshTelegramButton');if(force&&button){button.disabled=true;button.textContent='REFRESHING…'}const s=JSON.parse(force&&b.refreshTelegramStatus?b.refreshTelegramStatus():b.getTelegramStatusJson());document.getElementById('telegramStatus').textContent=s.state+(s.error?' · '+s.error:'');const qr=b.getTelegramQrDataUrl();document.getElementById('telegramQr').src=qr||'';document.getElementById('telegramQr').classList.toggle('hidden',!qr);if(button){button.disabled=false;button.textContent='REFRESH LOGIN STATUS'}const st=(s.state||'').toLowerCase();document.getElementById('telegramCodeBox').classList.toggle('hidden',!st.includes('login code'));document.getElementById('telegramPasswordBox').classList.toggle('hidden',!st.includes('two-step verification'))}catch(e){document.getElementById('telegramStatus').textContent='Telegram status unavailable: '+e.message}}
+function telegramQrLogin(){bridge().startTelegramQrLogin();refreshTelegramLogin()}
+function telegramPhoneLogin(){bridge().submitTelegramPhone(document.getElementById('telegramPhone').value.trim());refreshTelegramLogin()}
+function telegramCodeLogin(){bridge().submitTelegramCode(document.getElementById('telegramCode').value.trim());refreshTelegramLogin()}
+function telegramPasswordLogin(){bridge().submitTelegramPassword(document.getElementById('telegramPassword').value);refreshTelegramLogin()}
+function refresh(){document.getElementById('transfer').textContent=bridge().getTransferUrl();document.getElementById('transferQr').src=bridge().getTransferQrDataUrl();refreshLibrary();refreshTelegramLogin()}
+document.querySelectorAll('input').forEach(input=>{input.readOnly=true;input.setAttribute('aria-readonly','true');input.addEventListener('click',()=>{if(input.dataset.keyboardActive==='true')return;input.blur();input.readOnly=false;input.dataset.keyboardActive='true';input.focus()});input.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==input){input.readOnly=true;input.dataset.keyboardActive='false'}},120))});
+(function(){const sel='button,a[href],input,[tabindex]:not([tabindex="-1"])';const visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&!e.disabled;document.addEventListener('keydown',e=>{const map={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'},d=map[e.key];if(!d)return;let a=document.activeElement;if(a&&a.matches('input:not([readonly])')&&(d==='left'||d==='right'))return;let list=[...document.querySelectorAll(sel)].filter(visible),r=a&&a.getClientRects().length?a.getBoundingClientRect():{left:innerWidth/2,right:innerWidth/2,top:innerHeight/2,bottom:innerHeight/2},cx=(r.left+r.right)/2,cy=(r.top+r.bottom)/2,best=null,score=Infinity;for(let el of list){if(el===a)continue;let q=el.getBoundingClientRect(),dx=(q.left+q.right)/2-cx,dy=(q.top+q.bottom)/2-cy,p=d==='left'?-dx:d==='right'?dx:d==='up'?-dy:dy,c=(d==='left'||d==='right')?Math.abs(dy):Math.abs(dx);if(p<=3)continue;let s=p+c*1.6;if(s<score){score=s;best=el}}if(best){e.preventDefault();e.stopPropagation();best.focus({preventScroll:true});best.scrollIntoView({behavior:'smooth',block:'nearest',inline:'nearest'})}else if(d==='up'||d==='down'){e.preventDefault();scrollBy({top:(d==='down'?1:-1)*Math.max(100,innerHeight*.4),behavior:'smooth'})}},true)})();
+document.getElementById('search').addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('.movie,.showfolder,.episode').forEach(el=>el.hidden=!!q&&!el.innerText.toLowerCase().includes(q))});
+setInterval(()=>{refreshTelegramLogin();refreshDownloads()},10000);setTimeout(refresh,500);
 </script></body></html>

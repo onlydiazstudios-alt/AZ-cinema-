@@ -101,6 +101,17 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun getMovieScanStatus(): String = BackgroundScanService.statusJson()
         @JavascriptInterface fun getMovieScanResults(): String = BackgroundScanService.resultsJson()
+        @JavascriptInterface fun getStorageJson(): String {
+            val videos = allVideos(libraryDir("Movies")) + allVideos(libraryDir("TV Shows"))
+            val libraryBytes = videos.sumOf { it.length() }
+            val stats = android.os.StatFs(filesDir.absolutePath)
+            return JSONObject()
+                .put("libraryBytes", libraryBytes)
+                .put("freeBytes", stats.availableBytes)
+                .put("totalBytes", stats.totalBytes)
+                .put("videoCount", videos.size)
+                .toString()
+        }
         @JavascriptInterface fun getVideosJson(category: String): String {
             val dir = libraryDir(category)
             val files = allVideos(dir)
@@ -114,6 +125,7 @@ class MainActivity : Activity() {
                     .put("name", f.name.substringAfter("_", f.name))
                     .put("path", f.absolutePath)
                     .put("sizeLabel", readableSize(f.length()))
+                    .put("bytes", f.length())
                     .put("isMkv", f.extension.equals("mkv", true))
                     .put("show", show)
                     .put("season", season))

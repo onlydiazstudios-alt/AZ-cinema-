@@ -200,7 +200,7 @@ function setChatFilter(value){
 function renderSources(){
  const q=(document.getElementById('chatSearch')?.value||'').toLowerCase();
  const filtered=chats.filter(x=>(chatFilter==='All'||(x.kind||'Other')===chatFilter)&&String(x.title).toLowerCase().includes(q));
- document.getElementById('sourceList').innerHTML=filtered.map(x=>'<div class="row"><span style="flex:1"><strong>'+esc(x.title)+'</strong><small>'+esc(x.kind||x.type||'Telegram source')+'</small></span><button style="width:auto" onclick="previewChat('+Number(x.id)+')">PREVIEW</button></div>').join('')||'No matching Telegram chats. Try another filter or search term.';
+ const visible=filtered.slice(0,100);document.getElementById('sourceList').innerHTML=visible.map(x=>'<div class="row"><span style="flex:1"><strong>'+esc(x.title)+'</strong><small>'+esc(x.kind||x.type||'Telegram source')+'</small></span><button style="width:auto" onclick="previewChat('+Number(x.id)+')">PREVIEW</button></div>').join('')||'No matching Telegram chats. Try another filter or search term.';if(filtered.length>visible.length)document.getElementById('sourceList').insertAdjacentHTML('beforeend','<p class="muted">Showing 100 of '+filtered.length+' matches. Refine search to find a specific source.</p>');
  document.getElementById('selectedSources').innerHTML=[...saved].map(id=>{const x=chats.find(c=>Number(c.id)===Number(id));return x?'<div class="row"><strong>'+esc(x.title)+'</strong><button class="tab" style="width:auto" onclick="removeSource('+Number(id)+')">REMOVE</button></div>':''}).join('')||'No sources selected.';
 }
 let previewSourceId=0;
@@ -231,7 +231,7 @@ async function loadCatalogue(append=false){
  finally{catalogueBusy=false;}
 }
 function toggleItem(el){let i=Number(el.dataset.i);el.checked?selected.add(i):selected.delete(i);document.getElementById('downloadBtn').disabled=!selected.size}
-async function downloadSelected(){let n=0;for(let i of selected){let x=items[i];try{await api('/telegram/download?file_id='+x.fileId+'&name='+encodeURIComponent(x.name));n++}catch(e){document.getElementById('movieNote').textContent=e.message}}selected.clear();document.getElementById('movieNote').textContent=n+' item(s) sent to your TV.';document.getElementById('downloadBtn').disabled=true;refreshQueue()}
+async function downloadSelected(){const chosen=[...selected].map(i=>items[i]);document.getElementById('downloadBtn').disabled=true;document.getElementById('movieNote').textContent='Sending '+chosen.length+' selected item(s) to the TV…';const results=await Promise.allSettled(chosen.map(x=>api('/telegram/download?file_id='+x.fileId+'&name='+encodeURIComponent(x.name))));const n=results.filter(x=>x.status==='fulfilled').length;selected.clear();document.getElementById('movieNote').textContent=n+' item(s) queued on your TV.';refreshQueue()}
 function renderQueue(a){document.getElementById('queue').innerHTML=a.length?a.map(x=>'<div class="row"><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.status)+'</small></span></div>').join(''):'No downloads yet.'}
 async function refreshQueue(){try{let s=await api('/telegram/status');renderQueue(s.downloads||[])}catch(e){}}
 setInterval(refreshQueue,3000);init();

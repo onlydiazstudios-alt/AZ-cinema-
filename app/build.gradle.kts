@@ -14,6 +14,15 @@ android {
     compileSdk = 36
     val telegramApiId = System.getenv("TELEGRAM_API_ID")?.toIntOrNull() ?: 0
     val telegramApiHash = System.getenv("TELEGRAM_API_HASH").orEmpty().replace("\\", "\\\\").replace("\"", "\\\"")
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
     defaultConfig {
         buildConfigField("int", "TELEGRAM_API_ID", telegramApiId.toString())
         buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHash\"")
