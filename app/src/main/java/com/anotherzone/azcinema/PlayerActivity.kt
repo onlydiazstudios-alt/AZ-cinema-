@@ -122,6 +122,25 @@ class PlayerActivity : Activity() {
         center.addView(playButton, FrameLayout.LayoutParams(76, 76, Gravity.CENTER))
         overlay.addView(center, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        val brightnessRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        brightnessRow.addView(TextView(this).apply { text = "☼"; textSize = 20f; setTextColor(0xFFFFFFFF.toInt()) })
+        brightnessBar = SeekBar(this).apply {
+            max = 100
+            progress = (brightness * 100).toInt()
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onStartTrackingTouch(bar: SeekBar?) { showControls() }
+                override fun onStopTrackingTouch(bar: SeekBar?) {}
+                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        brightness = value.coerceAtLeast(5) / 100f
+                        window.attributes = window.attributes.apply { screenBrightness = brightness }
+                    }
+                }
+            })
+        }
+        brightnessRow.addView(brightnessBar, LinearLayout.LayoutParams(180, 34))
+        overlay.addView(brightnessRow)
+
         val timeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -251,6 +270,72 @@ class PlayerActivity : Activity() {
         showControls()
     }
 
+
+    private fun playerControl(label: String, action: () -> Unit): Button =
+        Button(this).apply {
+            text = label
+            textSize = 12f
+            isAllCaps = false
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(8, 6, 8, 6)
+            setOnClickListener { action() }
+        }
+
+    private fun seekBy(delta: Long) {
+        player?.let { it.time = (it.time + delta).coerceIn(0L, it.length.coerceAtLeast(0L)) }
+        showControls()
+    }
+
+    private fun cycleSpeed() {
+        speedIndex = (speedIndex + 1) % speeds.size
+        try { player?.setRate(speeds[speedIndex]) } catch (_: Exception) {}
+        Toast.makeText(this, "Playback speed " + speeds[speedIndex] + "×", Toast.LENGTH_SHORT).show()
+        showControls()
+    }
+
+    private fun toggleLock() {
+        locked = !locked
+        Toast.makeText(this, if (locked) "Controls locked · press BACK to unlock" else "Controls unlocked", Toast.LENGTH_SHORT).show()
+        showControls()
+    }
+
+    private fun showEpisodes() {
+        val names = items.map { File(it).name.substringAfter("_").replace('_', ' ').substringBeforeLast('.') }
+        android.app.AlertDialog.Builder(this).setTitle("Episodes")
+            .setSingleChoiceItems(names.toTypedArray(), index) { dialog, which ->
+                dialog.dismiss()
+                playAt(which)
+                showControls()
+            }.setNegativeButton("Close", null).show()
+    }
+
+    private fun showTracks() {
+        val p = player ?: return
+        android.app.AlertDialog.Builder(this).setTitle("Audio & Subtitles")
+            .setItems(arrayOf("Audio tracks", "Subtitles")) { _, which ->
+                val getter = if (which == 0) "getAudioTracks" else "getSpuTracks"
+                val setter = if (which == 0) "setAudioTrack" else "setSpuTrack"
+                try {
+                    val method = p.javaClass.methods.firstOrNull { it.name == getter && it.parameterTypes.isEmpty() }
+                        ?: throw IllegalStateException("Track selection is unavailable")
+                    val tracks = method.invoke(p) as? Array<*> ?: emptyArray<Any>()
+                    val ids = tracks.mapNotNull { t -> t?.let { runCatching { it.javaClass.getField("id").getInt(it) }.getOrNull() } }
+                    val labels = tracks.mapIndexed { i, t ->
+                        if (t == null) "Track " + (i + 1)
+                        else runCatching { t.javaClass.getField("name").get(t).toString() }.getOrDefault("Track " + (i + 1))
+                    }
+                    android.app.AlertDialog.Builder(this).setTitle(if (which == 0) "Audio tracks" else "Subtitles")
+                        .setItems((listOf("Off") + labels).toTypedArray()) { dialog, selected ->
+                            val id = if (selected == 0) -1 else ids.getOrNull(selected - 1) ?: -1
+                            p.javaClass.methods.firstOrNull { it.name == setter && it.parameterTypes.size == 1 }?.invoke(p, id)
+                            dialog.dismiss()
+                        }.setNegativeButton("Close", null).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this, e.message ?: "Track list unavailable", Toast.LENGTH_SHORT).show()
+                }
+            }.show()
+    }
+
     private fun showControls() {
         overlay.visibility = View.VISIBLE
         handler.removeCallbacks(hideTask)
@@ -258,7 +343,7 @@ class PlayerActivity : Activity() {
     }
 
     private fun hideControls() {
-        if (player?.isPlaying == true) overlay.visibility = View.GONE
+        if (player?.isPlaying == true && !locked) overlay.visibility = View.GONE
     }
 
     private val hideTask = Runnable { hideControls() }
@@ -303,19 +388,18 @@ class PlayerActivity : Activity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (locked && keyCode != KeyEvent.KEYCODE_BACK) return true
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                 if (overlay.visibility != View.VISIBLE) showControls() else togglePlayback()
                 return true
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
-                player?.let { it.time = (it.time - 10000).coerceAtLeast(0) }
-                showControls()
+                seekBy(-10000)
                 return true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                player?.let { it.time = (it.time + 10000).coerceAtMost(it.length) }
-                showControls()
+                seekBy(10000)
                 return true
             }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
