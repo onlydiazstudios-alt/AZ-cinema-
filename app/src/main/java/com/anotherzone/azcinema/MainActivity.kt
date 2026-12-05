@@ -114,6 +114,7 @@ class MainActivity : Activity() {
                     .put("name", f.name.substringAfter("_", f.name))
                     .put("path", f.absolutePath)
                     .put("sizeLabel", readableSize(f.length()))
+                    .put("bytes", f.length())
                     .put("isMkv", f.extension.equals("mkv", true))
                     .put("show", show)
                     .put("season", season))
