@@ -32,6 +32,7 @@ class PlayerActivity : Activity() {
     private lateinit var elapsed: TextView
     private lateinit var duration: TextView
     private lateinit var brightnessBar: SeekBar
+    private lateinit var speedButton: Button
     private var locked = false
     private var brightness = 0.65f
     private var speedIndex = 1
@@ -185,7 +186,8 @@ class PlayerActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
         }
         actions.addView(playerControl("⟲ 10") { seekBy(-10000) })
-        actions.addView(playerControl("Speed 1×") { cycleSpeed() })
+        speedButton = playerControl("Speed 1×") { cycleSpeed() }
+        actions.addView(speedButton)
         actions.addView(playerControl("Lock") { toggleLock() })
         actions.addView(playerControl("Episodes") { showEpisodes() })
         actions.addView(playerControl("Audio & Subtitles") { showTracks() })
@@ -289,6 +291,7 @@ class PlayerActivity : Activity() {
     private fun cycleSpeed() {
         speedIndex = (speedIndex + 1) % speeds.size
         try { player?.setRate(speeds[speedIndex]) } catch (_: Exception) {}
+        speedButton.text = "Speed " + speeds[speedIndex] + "×"
         Toast.makeText(this, "Playback speed " + speeds[speedIndex] + "×", Toast.LENGTH_SHORT).show()
         showControls()
     }
