@@ -18,8 +18,10 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-            isUniversalApk = true
+            // The currently targeted main TV reports a 32-bit Android userspace.
+            // Build only its ABI so the installer does not bundle unused native engines.
+            include("armeabi-v7a")
+            isUniversalApk = false
         }
     }
 
