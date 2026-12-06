@@ -126,6 +126,7 @@ class MainActivity : Activity() {
                     .put("path", f.absolutePath)
                     .put("sizeLabel", readableSize(f.length()))
                     .put("bytes", f.length())
+                    .put("modifiedAt", f.lastModified())
                     .put("isMkv", f.extension.equals("mkv", true))
                     .put("show", show)
                     .put("season", season))
@@ -139,9 +140,22 @@ class MainActivity : Activity() {
         @JavascriptInterface fun playCategory(category: String, index: Int) {
             val files = allVideos(libraryDir(category))
             if (files.isNotEmpty()) runOnUiThread {
+                val selected = files[index.coerceIn(0, files.lastIndex)]
+                recordRecentlyPlayed(selected)
                 launchPlayer(files.map { it.absolutePath }.toTypedArray(), index.coerceIn(0, files.lastIndex), false)
             }
         }
+        @JavascriptInterface fun playVideoPath(path: String) {
+            try {
+                val root = File(filesDir, "AZLibrary").canonicalFile
+                val target = File(path).canonicalFile
+                if (!target.isFile || !isVideo(target) ||
+                    !target.canonicalPath.startsWith(root.canonicalPath + File.separator)) return
+                recordRecentlyPlayed(target)
+                runOnUiThread { launchPlayer(arrayOf(target.absolutePath), 0, false) }
+            } catch (_: Exception) { }
+        }
+        @JavascriptInterface fun getRecentlyPlayedJson(): String = recentlyPlayedJson()
         @JavascriptInterface fun playFolder(show: String, season: String, index: Int) {
             try {
                 val base = libraryDir("TV Shows").canonicalFile
@@ -152,6 +166,8 @@ class MainActivity : Activity() {
                 val files = safeSeason.listFiles()?.filter { it.isFile && isVideo(it) }
                     ?.sortedBy { it.name.substringAfter("_").lowercase() } ?: emptyList()
                 if (files.isNotEmpty()) runOnUiThread {
+                    val selected = files[index.coerceIn(0, files.lastIndex)]
+                    recordRecentlyPlayed(selected)
                     launchPlayer(files.map { it.absolutePath }.toTypedArray(), index.coerceIn(0, files.lastIndex), false)
                 }
             } catch (_: Exception) { }
@@ -162,7 +178,7 @@ class MainActivity : Activity() {
                 val target = File(path).canonicalFile
                 target.isFile &&
                     target.canonicalPath.startsWith(root.canonicalPath + File.separator) &&
-                    target.delete()
+                    target.delete().also { deleted -> if (deleted) removeRecentlyPlayed(target) }
             } catch (_: Exception) { false }
         }
         @JavascriptInterface fun deleteFolder(show: String, season: String): Boolean {
@@ -174,6 +190,7 @@ class MainActivity : Activity() {
                 if (season.isNotBlank() && !target.canonicalPath.startsWith(showDir.canonicalPath + File.separator)) return false
                 if (!target.isDirectory) return false
                 val deleted = target.deleteRecursively()
+                if (deleted) removeRecentlyPlayed(target)
                 if (season.isNotBlank() && showDir.exists() && showDir.listFiles().isNullOrEmpty()) showDir.delete()
                 deleted
             } catch (_: Exception) { false }
@@ -196,6 +213,50 @@ class MainActivity : Activity() {
     private fun libraryDir(category: String): File {
         val safe = if (category == "TV Shows") "TV Shows" else "Movies"
         return File(filesDir, "AZLibrary/$safe").apply { mkdirs() }
+    }
+
+    private fun recentPrefs() = getSharedPreferences("azcinema_recently_played", MODE_PRIVATE)
+
+    @Synchronized
+    private fun recordRecentlyPlayed(file: File) {
+        val root = File(filesDir, "AZLibrary").canonicalFile
+        val target = runCatching { file.canonicalFile }.getOrNull() ?: return
+        if (!target.isFile || !target.canonicalPath.startsWith(root.canonicalPath + File.separator)) return
+        val old = runCatching { JSONArray(recentPrefs().getString("paths", "[]") ?: "[]") }.getOrDefault(JSONArray())
+        val paths = (0 until old.length()).mapNotNull { old.optString(it).takeIf(String::isNotBlank) }
+            .filterNot { it == target.absolutePath }
+        recentPrefs().edit().putString("paths", JSONArray((listOf(target.absolutePath) + paths).take(30)).toString()).apply()
+    }
+
+    @Synchronized
+    private fun removeRecentlyPlayed(target: File) {
+        val canonical = runCatching { target.canonicalFile }.getOrNull() ?: return
+        val old = runCatching { JSONArray(recentPrefs().getString("paths", "[]") ?: "[]") }.getOrDefault(JSONArray())
+        val kept = (0 until old.length()).mapNotNull { old.optString(it).takeIf(String::isNotBlank) }
+            .filterNot { path ->
+                val candidate = runCatching { File(path).canonicalFile }.getOrNull() ?: return@filterNot false
+                candidate == canonical || candidate.toPath().startsWith(canonical.toPath())
+            }
+        recentPrefs().edit().putString("paths", JSONArray(kept).toString()).apply()
+    }
+
+    private fun recentlyPlayedJson(): String {
+        val old = runCatching { JSONArray(recentPrefs().getString("paths", "[]") ?: "[]") }.getOrDefault(JSONArray())
+        val root = File(filesDir, "AZLibrary").canonicalFile
+        val result = JSONArray()
+        val valid = ArrayList<String>()
+        for (i in 0 until old.length()) {
+            val file = runCatching { File(old.optString(i)).canonicalFile }.getOrNull() ?: continue
+            if (!file.isFile || !isVideo(file) || !file.canonicalPath.startsWith(root.canonicalPath + File.separator)) continue
+            valid.add(file.absolutePath)
+            val category = if (file.canonicalPath.startsWith(File(root, "TV Shows").canonicalPath + File.separator)) "TV Shows" else "Movies"
+            result.put(JSONObject().put("name", file.name.substringAfter("_", file.name))
+                .put("path", file.absolutePath).put("category", category)
+                .put("sizeLabel", readableSize(file.length())).put("bytes", file.length())
+                .put("isMkv", file.extension.equals("mkv", true)))
+        }
+        if (valid.size != old.length()) recentPrefs().edit().putString("paths", JSONArray(valid).toString()).apply()
+        return result.toString()
     }
 
     private fun allVideos(dir: File): List<File> =
