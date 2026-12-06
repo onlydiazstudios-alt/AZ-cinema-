@@ -390,25 +390,49 @@ class PlayerActivity : Activity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (locked && keyCode != KeyEvent.KEYCODE_BACK) return true
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                if (overlay.visibility != View.VISIBLE) showControls() else togglePlayback()
+            // Physical media keys remain global. DPAD/ENTER are deliberately left to
+            // Android's focus system while the overlay is visible so users can reach
+            // brightness, seek, speed, lock, episodes and track controls.
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                togglePlayback()
                 return true
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (overlay.visibility == View.VISIBLE) return super.onKeyDown(keyCode, event)
                 seekBy(-10000)
                 return true
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (overlay.visibility == View.VISIBLE) return super.onKeyDown(keyCode, event)
                 seekBy(10000)
                 return true
             }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
-                showControls()
+                if (overlay.visibility != View.VISIBLE) {
+                    showControls()
+                    playButton.requestFocus()
+                    return true
+                }
+                // Let the focused widget / Android focus traversal handle the direction.
+                return super.onKeyDown(keyCode, event)
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                if (overlay.visibility != View.VISIBLE) {
+                    showControls()
+                    playButton.requestFocus()
+                    return true
+                }
+                // Do not toggle playback here: the focused Button/SeekBar must receive
+                // the OK key so each visible control performs its own action.
+                return super.onKeyDown(keyCode, event)
+            }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { playAt(index + 1); showControls(); return true }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { playAt(index - 1); showControls(); return true }
+            KeyEvent.KEYCODE_BACK -> {
+                if (locked) { locked = false; showControls(); return true }
+                finish()
                 return true
             }
-            KeyEvent.KEYCODE_MEDIA_NEXT -> { playAt(index + 1); return true }
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { playAt(index - 1); return true }
-            KeyEvent.KEYCODE_BACK -> { if (locked) { locked = false; showControls(); return true }; finish(); return true }
         }
         return super.onKeyDown(keyCode, event)
     }
