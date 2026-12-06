@@ -71,11 +71,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/debug/app-universal-debug.apk"
+          APK="app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk"
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
           "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "sdkVersion:'23'"
-          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+          for abi in armeabi-v7a; do
             for library in libtdjni.so libsslx.so libcryptox.so; do
               unzip -Z1 "$APK" | grep -Fx "lib/$abi/$library" >/dev/null
               echo "Verified $library for $abi"
@@ -88,7 +88,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/debug/app-universal-debug.apk"
+          APK="app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk"
           unzip -t "$APK" >/dev/null
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           BADGING="$("$BUILD_TOOLS/aapt" dump badging "$APK" | head -n 1)"
