@@ -235,7 +235,7 @@ class MainActivity : Activity() {
         val kept = (0 until old.length()).mapNotNull { old.optString(it).takeIf(String::isNotBlank) }
             .filterNot { path ->
                 val candidate = runCatching { File(path).canonicalFile }.getOrNull() ?: return@filterNot false
-                candidate == canonical || candidate.toPath().startsWith(canonical.toPath())
+                candidate == canonical || candidate.canonicalPath.startsWith(canonical.canonicalPath + File.separator)
             }
         recentPrefs().edit().putString("paths", JSONArray(kept).toString()).apply()
     }
