@@ -102,15 +102,35 @@ class MainActivity : Activity() {
         @JavascriptInterface fun getMovieScanStatus(): String = BackgroundScanService.statusJson()
         @JavascriptInterface fun getMovieScanResults(): String = BackgroundScanService.resultsJson()
         @JavascriptInterface fun getStorageJson(): String {
-            val videos = allVideos(libraryDir("Movies")) + allVideos(libraryDir("TV Shows"))
-            val libraryBytes = videos.sumOf { it.length() }
+            // Re-scan the real on-disk library whenever requested; never infer counts
+            // from UI rails, cached cards, or Telegram's transient download queue.
+            val movies = allVideos(libraryDir("Movies"))
+            val episodes = allVideos(libraryDir("TV Shows"))
             val stats = android.os.StatFs(filesDir.absolutePath)
             return JSONObject()
-                .put("libraryBytes", libraryBytes)
+                .put("libraryBytes", movies.sumOf { it.length() } + episodes.sumOf { it.length() })
+                .put("movieBytes", movies.sumOf { it.length() })
+                .put("episodeBytes", episodes.sumOf { it.length() })
                 .put("freeBytes", stats.availableBytes)
                 .put("totalBytes", stats.totalBytes)
-                .put("videoCount", videos.size)
+                .put("movieCount", movies.size)
+                .put("episodeCount", episodes.size)
+                .put("videoCount", movies.size + episodes.size)
                 .toString()
+        }
+        @JavascriptInterface fun getMovieInventoryJson(): String {
+            val files = allVideos(libraryDir("Movies"))
+            val arr = JSONArray()
+            files.forEach { file ->
+                arr.put(JSONObject()
+                    .put("name", file.name.substringAfter("_", file.name))
+                    .put("path", file.absolutePath)
+                    .put("sizeLabel", readableSize(file.length()))
+                    .put("bytes", file.length())
+                    .put("modifiedAt", file.lastModified())
+                    .put("isMkv", file.extension.equals("mkv", true)))
+            }
+            return arr.toString()
         }
         @JavascriptInterface fun getVideosJson(category: String): String {
             val dir = libraryDir(category)
