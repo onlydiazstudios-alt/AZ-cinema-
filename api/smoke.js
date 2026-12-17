@@ -1,25 +1,24 @@
 import { randomUUID } from "node:crypto";
 import { PollingQueueClient } from "@vercel/queue";
-
 const queue = new PollingQueueClient({ region: "fra1", deploymentId: null });
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
+const TOPIC = "az-cinema-smoke-check-20261217";
 export default async function handler(req, res) {
-  if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
-  const topic = "az-smoke-" + randomUUID();
-  const payload = { id: randomUUID(), timestamp: Date.now() };
+  const action = new URL(req.url, "https://localhost").searchParams.get("action");
   try {
-    await queue.send(topic, payload, { retentionSeconds: 60 });
-    let received = null;
-    let result = null;
-    for (let i = 0; i < 8 && !received; i++) {
-      if (i) await sleep(400);
-      result = await queue.receive(topic, "smoke-test", async (message) => {
+    if (action === "send") {
+      const payload = { id: randomUUID(), timestamp: Date.now() };
+      const result = await queue.send(TOPIC, payload, { retentionSeconds: 300 });
+      return res.status(200).json({ sent: true, payload, result });
+    }
+    if (action === "receive") {
+      let received = null;
+      const result = await queue.receive(TOPIC, "smoke-test", async (message) => {
         received = message;
         return message;
       }, { limit: 1 });
+      return res.status(200).json({ receive: !!result.ok, reason: result.reason || null, received, result });
     }
-    return res.status(200).json({ send: true, receive: !!received, reason: result?.reason || null, payload, received });
+    return res.status(400).json({ error: "Use ?action=send or ?action=receive" });
   } catch (error) {
     console.error("AZ queue smoke test failed", error);
     return res.status(500).json({ error: error?.message || "Queue smoke test failed" });
