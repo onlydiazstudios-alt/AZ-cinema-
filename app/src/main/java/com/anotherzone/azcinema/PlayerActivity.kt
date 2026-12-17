@@ -126,6 +126,9 @@ class PlayerActivity : Activity() {
         val brightnessRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         brightnessRow.addView(TextView(this).apply { text = "☼"; textSize = 20f; setTextColor(0xFFFFFFFF.toInt()) })
         brightnessBar = SeekBar(this).apply {
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setOnFocusChangeListener { _, hasFocus -> if (hasFocus) showControls() }
             max = 100
             progress = (brightness * 100).toInt()
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -157,6 +160,9 @@ class PlayerActivity : Activity() {
             text = "00:00"
         }
         seekBar = SeekBar(this).apply {
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setOnFocusChangeListener { _, hasFocus -> if (hasFocus) showControls() }
             max = 1000
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(bar: SeekBar?) {
@@ -273,13 +279,30 @@ class PlayerActivity : Activity() {
     }
 
 
+    private fun controlBackground(focused: Boolean) =
+        android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 12f
+            setColor(if (focused) 0xFF38264F.toInt() else 0xAA171222.toInt())
+            setStroke(if (focused) 3 else 1, if (focused) 0xFFE0C5FF.toInt() else 0xFF80699A.toInt())
+        }
+
     private fun playerControl(label: String, action: () -> Unit): Button =
         Button(this).apply {
             text = label
             textSize = 12f
             isAllCaps = false
+            isFocusable = true
+            isFocusableInTouchMode = true
             setTextColor(0xFFFFFFFF.toInt())
-            setPadding(8, 6, 8, 6)
+            setPadding(10, 8, 10, 8)
+            background = controlBackground(false)
+            setOnFocusChangeListener { view, hasFocus ->
+                view.background = controlBackground(hasFocus)
+                view.scaleX = if (hasFocus) 1.06f else 1f
+                view.scaleY = if (hasFocus) 1.06f else 1f
+                if (hasFocus) showControls()
+            }
             setOnClickListener { action() }
         }
 
@@ -342,11 +365,16 @@ class PlayerActivity : Activity() {
     private fun showControls() {
         overlay.visibility = View.VISIBLE
         handler.removeCallbacks(hideTask)
-        handler.postDelayed(hideTask, 5000)
+        // Give TV-remote users enough time to move between controls and finish
+        // an action. Every key/touch/focus interaction restarts this idle timer.
+        handler.postDelayed(hideTask, 8000)
     }
 
     private fun hideControls() {
-        if (player?.isPlaying == true && !locked) overlay.visibility = View.GONE
+        if (player?.isPlaying == true && !locked) {
+            overlay.visibility = View.GONE
+            playButton.clearFocus()
+        }
     }
 
     private val hideTask = Runnable { hideControls() }
@@ -387,6 +415,13 @@ class PlayerActivity : Activity() {
             showControls()
         } catch (e: Exception) {
             Toast.makeText(this, "Could not start video: ${e.message ?: "media error"}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (::overlay.isInitialized && overlay.visibility == View.VISIBLE && !locked) {
+            showControls()
         }
     }
 
