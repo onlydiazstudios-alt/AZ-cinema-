@@ -276,7 +276,8 @@ class MainActivity : Activity() {
             val file = runCatching { File(old.optString(i)).canonicalFile }.getOrNull() ?: continue
             if (!file.isFile || !isVideo(file) || !LibraryStorage.isManagedFile(this, file)) continue
             valid.add(file.absolutePath)
-            val category = if (file.canonicalPath.startsWith(File(root, "TV Shows").canonicalPath + File.separator)) "TV Shows" else "Movies"
+            val owningRoot = LibraryStorage.rootForFile(this, file) ?: continue
+            val category = if (file.canonicalPath.startsWith(File(owningRoot, "TV Shows").canonicalPath + File.separator)) "TV Shows" else "Movies"
             result.put(JSONObject().put("name", file.name.substringAfter("_", file.name))
                 .put("path", file.absolutePath).put("category", category)
                 .put("sizeLabel", readableSize(file.length())).put("bytes", file.length())
