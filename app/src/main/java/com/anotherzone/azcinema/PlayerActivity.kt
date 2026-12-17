@@ -118,6 +118,13 @@ class PlayerActivity : Activity() {
                 setColor(0xAA171222.toInt())
                 setStroke(2, 0xFFCEB5F2.toInt())
             }
+            foreground = controlBackground(false)
+            setOnFocusChangeListener { view, hasFocus ->
+                view.foreground = controlBackground(hasFocus)
+                view.scaleX = if (hasFocus) 1.08f else 1f
+                view.scaleY = if (hasFocus) 1.08f else 1f
+                if (hasFocus) showControls()
+            }
             setOnClickListener { togglePlayback() }
         }
         center.addView(playButton, FrameLayout.LayoutParams(76, 76, Gravity.CENTER))
@@ -128,7 +135,10 @@ class PlayerActivity : Activity() {
         brightnessBar = SeekBar(this).apply {
             isFocusable = true
             isFocusableInTouchMode = true
-            setOnFocusChangeListener { _, hasFocus -> if (hasFocus) showControls() }
+            setOnFocusChangeListener { view, hasFocus ->
+                view.foreground = controlBackground(hasFocus)
+                if (hasFocus) showControls()
+            }
             max = 100
             progress = (brightness * 100).toInt()
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -162,7 +172,10 @@ class PlayerActivity : Activity() {
         seekBar = SeekBar(this).apply {
             isFocusable = true
             isFocusableInTouchMode = true
-            setOnFocusChangeListener { _, hasFocus -> if (hasFocus) showControls() }
+            setOnFocusChangeListener { view, hasFocus ->
+                view.foreground = controlBackground(hasFocus)
+                if (hasFocus) showControls()
+            }
             max = 1000
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(bar: SeekBar?) {
@@ -191,6 +204,7 @@ class PlayerActivity : Activity() {
             gravity = Gravity.CENTER
             orientation = LinearLayout.HORIZONTAL
         }
+        actions.addView(playerControl("Previous") { playAt(index - 1); showControls() })
         actions.addView(playerControl("⟲ 10") { seekBy(-10000) })
         speedButton = playerControl("Speed 1×") { cycleSpeed() }
         actions.addView(speedButton)
