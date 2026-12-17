@@ -529,6 +529,13 @@ class TelegramManager private constructor(context: Context) {
         executor.execute {
             try {
                 downloadStates[fileId] = "Downloading"
+                // TDLib stages incoming media in app.filesDir/telegram/files.
+                // Check that this temporary transfer can fit before starting it.
+                val initialFile = request("GetFile", mapOf("fileId" to fileId), 30)
+                val expectedInitialSize = (field(initialFile, "size") as? Number)?.toLong() ?: 0L
+                if (!LibraryStorage.hasInternalTransferSpace(app, expectedInitialSize)) {
+                    throw IllegalStateException("Not enough safe internal space for Telegram's temporary download cache. Free space on the TV first; the final library can still be saved to USB.")
+                }
                 request("DownloadFile", mapOf(
                     "fileId" to fileId,
                     "priority" to 32,
@@ -556,10 +563,16 @@ class TelegramManager private constructor(context: Context) {
                 }
                 val clean = safeName(originalName)
                 val match = Regex("(?i)^(.+?)[ ._-]+S(\\d{1,2})E(\\d{1,3})").find(clean)
+                val libraryRoot = LibraryStorage.activeRoot(app)
                 val destinationDir = if (match != null) {
                     val show = match.groupValues[1].replace(Regex("[._]+"), " ").trim().take(70).ifBlank { "Telegram Shows" }
-                    File(app.filesDir, "AZLibrary/TV Shows/$show/Season ${match.groupValues[2].toInt()}").apply { mkdirs() }
-                } else File(app.filesDir, "AZLibrary/Movies").apply { mkdirs() }
+                    File(libraryRoot, "TV Shows/$show/Season ${match.groupValues[2].toInt()}").apply { mkdirs() }
+                } else File(libraryRoot, "Movies").apply { mkdirs() }
+                if (!destinationDir.canWrite()) throw IllegalStateException("Selected storage is not writable. Reconnect the USB drive or choose internal storage.")
+                val finalFree = LibraryStorage.freeBytes(destinationDir)
+                if (finalFree < source.length() + 256L * 1024L * 1024L) {
+                    throw IllegalStateException("Not enough free space on the selected library storage to save this video safely.")
+                }
                 val stem = clean.substringBeforeLast('.', clean)
                 val ext = clean.substringAfterLast('.', "").takeIf { it.isNotBlank() }?.let { ".$it" }.orEmpty()
                 var destination = File(destinationDir, "${System.currentTimeMillis()}_$clean")

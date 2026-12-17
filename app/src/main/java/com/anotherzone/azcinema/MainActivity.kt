@@ -104,22 +104,19 @@ class MainActivity : Activity() {
         @JavascriptInterface fun getStorageJson(): String {
             // Re-scan the real on-disk library whenever requested; never infer counts
             // from UI rails, cached cards, or Telegram's transient download queue.
-            val movies = allVideos(libraryDir("Movies"))
-            val episodes = allVideos(libraryDir("TV Shows"))
-            val stats = android.os.StatFs(filesDir.absolutePath)
-            return JSONObject()
-                .put("libraryBytes", movies.sumOf { it.length() } + episodes.sumOf { it.length() })
+            val movies = allLibraryVideos("Movies")
+            val episodes = allLibraryVideos("TV Shows")
+            val storage = LibraryStorage.storageJson(this@MainActivity)
+            storage.put("libraryBytes", movies.sumOf { it.length() } + episodes.sumOf { it.length() })
                 .put("movieBytes", movies.sumOf { it.length() })
                 .put("episodeBytes", episodes.sumOf { it.length() })
-                .put("freeBytes", stats.availableBytes)
-                .put("totalBytes", stats.totalBytes)
                 .put("movieCount", movies.size)
                 .put("episodeCount", episodes.size)
                 .put("videoCount", movies.size + episodes.size)
-                .toString()
+            return storage.toString()
         }
         @JavascriptInterface fun getMovieInventoryJson(): String {
-            val files = allVideos(libraryDir("Movies"))
+            val files = allLibraryVideos("Movies")
             val arr = JSONArray()
             files.forEach { file ->
                 arr.put(JSONObject()
@@ -133,11 +130,13 @@ class MainActivity : Activity() {
             return arr.toString()
         }
         @JavascriptInterface fun getVideosJson(category: String): String {
-            val dir = libraryDir(category)
-            val files = allVideos(dir)
+            val dirs = libraryDirs(category)
+            val files = dirs.flatMap { allVideos(it) }.distinctBy { it.absolutePath }
             val arr = JSONArray()
             files.forEach { f ->
-                val relative = f.relativeTo(dir).invariantSeparatorsPath
+                val rootDir = LibraryStorage.rootForFile(this@MainActivity, f) ?: dirs.first()
+                val categoryRoot = File(rootDir, if (category == "TV Shows") "TV Shows" else "Movies")
+                val relative = f.relativeTo(categoryRoot).invariantSeparatorsPath
                 val parts = relative.split("/")
                 val show = if (category == "TV Shows" && parts.size >= 3) parts[0] else ""
                 val season = if (category == "TV Shows" && parts.size >= 3) parts[1] else ""
@@ -158,7 +157,7 @@ class MainActivity : Activity() {
             runOnUiThread { launchPlayer(arrayOf(url), 0, true) }
         }
         @JavascriptInterface fun playCategory(category: String, index: Int) {
-            val files = allVideos(libraryDir(category))
+            val files = allLibraryVideos(category)
             if (files.isNotEmpty()) runOnUiThread {
                 val selected = files[index.coerceIn(0, files.lastIndex)]
                 recordRecentlyPlayed(selected)
@@ -167,10 +166,8 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun playVideoPath(path: String) {
             try {
-                val root = File(filesDir, "AZLibrary").canonicalFile
                 val target = File(path).canonicalFile
-                if (!target.isFile || !isVideo(target) ||
-                    !target.canonicalPath.startsWith(root.canonicalPath + File.separator)) return
+                if (!target.isFile || !isVideo(target) || !LibraryStorage.isManagedFile(this@MainActivity, target)) return
                 recordRecentlyPlayed(target)
                 runOnUiThread { launchPlayer(arrayOf(target.absolutePath), 0, false) }
             } catch (_: Exception) { }
@@ -178,13 +175,16 @@ class MainActivity : Activity() {
         @JavascriptInterface fun getRecentlyPlayedJson(): String = recentlyPlayedJson()
         @JavascriptInterface fun playFolder(show: String, season: String, index: Int) {
             try {
-                val base = libraryDir("TV Shows").canonicalFile
-                val safeShow = File(base, show).canonicalFile
-                if (!safeShow.canonicalPath.startsWith(base.canonicalPath + File.separator)) return
-                val safeSeason = File(safeShow, season).canonicalFile
-                if (!safeSeason.canonicalPath.startsWith(safeShow.canonicalPath + File.separator)) return
-                val files = safeSeason.listFiles()?.filter { it.isFile && isVideo(it) }
-                    ?.sortedBy { it.name.substringAfter("_").lowercase() } ?: emptyList()
+                val files = libraryDirs("TV Shows").flatMap { baseDir ->
+                    val base = baseDir.canonicalFile
+                    val safeShow = File(base, show).canonicalFile
+                    if (!safeShow.canonicalPath.startsWith(base.canonicalPath + File.separator)) emptyList()
+                    else {
+                        val safeSeason = File(safeShow, season).canonicalFile
+                        if (!safeSeason.canonicalPath.startsWith(safeShow.canonicalPath + File.separator)) emptyList()
+                        else safeSeason.listFiles()?.filter { it.isFile && isVideo(it) } ?: emptyList()
+                    }
+                }.sortedBy { it.name.substringAfter("_").lowercase() }
                 if (files.isNotEmpty()) runOnUiThread {
                     val selected = files[index.coerceIn(0, files.lastIndex)]
                     recordRecentlyPlayed(selected)
@@ -194,25 +194,31 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun deleteVideo(path: String): Boolean {
             return try {
-                val root = File(filesDir, "AZLibrary").canonicalFile
                 val target = File(path).canonicalFile
-                target.isFile &&
-                    target.canonicalPath.startsWith(root.canonicalPath + File.separator) &&
+                target.isFile && LibraryStorage.isManagedFile(this@MainActivity, target) &&
                     target.delete().also { deleted -> if (deleted) removeRecentlyPlayed(target) }
             } catch (_: Exception) { false }
         }
         @JavascriptInterface fun deleteFolder(show: String, season: String): Boolean {
             return try {
-                val base = libraryDir("TV Shows").canonicalFile
-                val showDir = File(base, show).canonicalFile
-                if (!showDir.canonicalPath.startsWith(base.canonicalPath + File.separator)) return false
-                val target = if (season.isBlank()) showDir else File(showDir, season).canonicalFile
-                if (season.isNotBlank() && !target.canonicalPath.startsWith(showDir.canonicalPath + File.separator)) return false
-                if (!target.isDirectory) return false
-                val deleted = target.deleteRecursively()
-                if (deleted) removeRecentlyPlayed(target)
-                if (season.isNotBlank() && showDir.exists() && showDir.listFiles().isNullOrEmpty()) showDir.delete()
-                deleted
+                val candidates = libraryDirs("TV Shows").mapNotNull { baseDir ->
+                    val base = baseDir.canonicalFile
+                    val showDir = File(base, show).canonicalFile
+                    if (!showDir.canonicalPath.startsWith(base.canonicalPath + File.separator)) null
+                    else {
+                        val target = if (season.isBlank()) showDir else File(showDir, season).canonicalFile
+                        if (season.isNotBlank() && !target.canonicalPath.startsWith(showDir.canonicalPath + File.separator)) null
+                        else target.takeIf { it.isDirectory }?.let { Triple(it, showDir, base) }
+                    }
+                }
+                if (candidates.isEmpty()) return false
+                var anyDeleted = false
+                candidates.forEach { (target, showDir, _) ->
+                    val deleted = target.deleteRecursively()
+                    if (deleted) { anyDeleted = true; removeRecentlyPlayed(target) }
+                    if (season.isNotBlank() && showDir.exists() && showDir.listFiles().isNullOrEmpty()) showDir.delete()
+                }
+                anyDeleted
             } catch (_: Exception) { false }
         }
     }
@@ -230,18 +236,20 @@ class MainActivity : Activity() {
         return "data:image/png;base64," + Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
     }
 
-    private fun libraryDir(category: String): File {
-        val safe = if (category == "TV Shows") "TV Shows" else "Movies"
-        return File(filesDir, "AZLibrary/$safe").apply { mkdirs() }
-    }
+    private fun libraryDir(category: String): File = LibraryStorage.categoryDir(this, category)
+
+    private fun libraryDirs(category: String): List<File> = LibraryStorage.categoryDirs(this, category)
+
+    private fun allLibraryVideos(category: String): List<File> =
+        libraryDirs(category).flatMap { allVideos(it) }.distinctBy { it.absolutePath }
+            .sortedBy { it.name.substringAfter("_").lowercase() }
 
     private fun recentPrefs() = getSharedPreferences("azcinema_recently_played", MODE_PRIVATE)
 
     @Synchronized
     private fun recordRecentlyPlayed(file: File) {
-        val root = File(filesDir, "AZLibrary").canonicalFile
         val target = runCatching { file.canonicalFile }.getOrNull() ?: return
-        if (!target.isFile || !target.canonicalPath.startsWith(root.canonicalPath + File.separator)) return
+        if (!target.isFile || !LibraryStorage.isManagedFile(this, target)) return
         val old = runCatching { JSONArray(recentPrefs().getString("paths", "[]") ?: "[]") }.getOrDefault(JSONArray())
         val paths = (0 until old.length()).mapNotNull { old.optString(it).takeIf(String::isNotBlank) }
             .filterNot { it == target.absolutePath }
@@ -262,12 +270,11 @@ class MainActivity : Activity() {
 
     private fun recentlyPlayedJson(): String {
         val old = runCatching { JSONArray(recentPrefs().getString("paths", "[]") ?: "[]") }.getOrDefault(JSONArray())
-        val root = File(filesDir, "AZLibrary").canonicalFile
         val result = JSONArray()
         val valid = ArrayList<String>()
         for (i in 0 until old.length()) {
             val file = runCatching { File(old.optString(i)).canonicalFile }.getOrNull() ?: continue
-            if (!file.isFile || !isVideo(file) || !file.canonicalPath.startsWith(root.canonicalPath + File.separator)) continue
+            if (!file.isFile || !isVideo(file) || !LibraryStorage.isManagedFile(this, file)) continue
             valid.add(file.absolutePath)
             val category = if (file.canonicalPath.startsWith(File(root, "TV Shows").canonicalPath + File.separator)) "TV Shows" else "Movies"
             result.put(JSONObject().put("name", file.name.substringAfter("_", file.name))
@@ -302,6 +309,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        promptForUsbStorage()
         val prefs = getSharedPreferences("azcinema_updates", MODE_PRIVATE)
         val allowed = android.os.Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()
         val returningFromSettings = prefs.getBoolean("awaiting_install_permission", false)
@@ -312,6 +320,24 @@ class MainActivity : Activity() {
         } else if (returningFromSettings && !allowed) {
             android.widget.Toast.makeText(this, "Install permission is still off. Enable it in Android settings, then return to AZ CINEMA.", android.widget.Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun promptForUsbStorage() {
+        val usbFiles = LibraryStorage.availableUsbFilesDir(this) ?: return
+        val prefs = getSharedPreferences("azcinema_storage", MODE_PRIVATE)
+        val path = usbFiles.absolutePath
+        if (prefs.getString("last_prompted_usb_path", "") == path) return
+        prefs.edit().putString("last_prompted_usb_path", path).apply()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("External storage detected")
+            .setMessage("AZ CINEMA found a USB storage device. Use it for your movie library and newly saved downloads? Existing internal movies will remain untouched.")
+            .setPositiveButton("ALLOW STORAGE") { _, _ ->
+                LibraryStorage.setUsbEnabled(this, true)
+                android.widget.Toast.makeText(this, "USB storage enabled for AZ CINEMA. New completed downloads will be saved there when the drive is available.", android.widget.Toast.LENGTH_LONG).show()
+                web.evaluateJavascript("if(window.refreshStorage){window.refreshStorage()}else{location.reload()}", null)
+            }
+            .setNegativeButton("NOT NOW", null)
+            .show()
     }
 
     override fun onDestroy() {
