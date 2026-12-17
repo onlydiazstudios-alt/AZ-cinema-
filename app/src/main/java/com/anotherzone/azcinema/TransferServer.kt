@@ -27,6 +27,60 @@ class TransferServer(private val context: Context) : NanoHTTPD("0.0.0.0", 8765) 
     private fun root(): File = File(context.filesDir, "AZLibrary")
     private fun folder(category: String): File = File(root(), if (category == "TV Shows") "TV Shows" else "Movies").apply { mkdirs() }
     fun transferUrl(): String = "http://${MainActivity.localIp()}:8765/companion?token=$token"
+    fun remoteToken(): String = token
+    fun remoteCompanionUrl(): String =
+        "https://az-cinema-remote.vercel.app/?token=" + java.net.URLEncoder.encode(token, "UTF-8")
+
+    /** Dispatch a remote phone request on the TV. All media and Telegram work stays local. */
+    fun remoteRpc(action: String, args: JSONObject): String {
+        return when (action) {
+            "telegram/status" -> telegram.statusJson()
+            "telegram/chats" -> {
+                val chats = JSONArray(telegram.chatsJson())
+                for (i in 0 until chats.length()) {
+                    val chat = chats.getJSONObject(i)
+                    chatTitleCache[chat.optLong("id")] = chat.optString("title", "Telegram source")
+                }
+                chats.toString()
+            }
+            "sources" -> savedSources().toString()
+            "sources/save" -> {
+                val incoming = args.optJSONArray("ids") ?: JSONArray()
+                val ids = JSONArray()
+                val seen = HashSet<Long>()
+                for (i in 0 until incoming.length()) {
+                    val id = incoming.optLong(i)
+                    if (id != 0L && seen.add(id) && ids.length() < 200) ids.put(id)
+                }
+                context.getSharedPreferences("az_cinema_sources", Context.MODE_PRIVATE)
+                    .edit().putString("chat_ids", ids.toString()).commit()
+                JSONObject().put("ok", true).put("count", ids.length()).toString()
+            }
+            "catalogue" -> catalogueJson(
+                args.optInt("sourceIndex", 0).coerceAtLeast(0),
+                args.optLong("fromMessageId", 0L).coerceAtLeast(0L)
+            )
+            "telegram/preview" -> {
+                val chatId = args.optLong("chatId", 0L)
+                require(chatId != 0L) { "Missing Telegram chat" }
+                telegram.previewMessagesJson(chatId)
+            }
+            "telegram/messages" -> {
+                val chatId = args.optLong("chatId", 0L)
+                require(chatId != 0L) { "Missing Telegram chat" }
+                telegram.messagesJson(chatId, args.optLong("fromMessageId", 0L))
+            }
+            "telegram/download" -> {
+                val fileId = args.optInt("fileId", 0)
+                val name = args.optString("name", "telegram-video.mp4")
+                JSONObject().put("ok", true).put("status", telegram.enqueueDownload(fileId, name)).toString()
+            }
+            "scan/start" -> startMovieScan()
+            "scan/status" -> movieScanStatus()
+            "scan/results" -> movieScanResults()
+            else -> throw IllegalArgumentException("Unsupported AZ CINEMA command")
+        }
+    }
 
     override fun serve(session: IHTTPSession): Response {
         val supplied = session.parameters["token"]?.firstOrNull()

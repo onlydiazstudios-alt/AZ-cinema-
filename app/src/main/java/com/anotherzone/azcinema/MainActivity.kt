@@ -48,14 +48,22 @@ class MainActivity : Activity() {
         web.loadUrl("file:///android_asset/index.html")
         web.requestFocus()
 
-        // Start the LAN server independently: a slow TDLib login/database init
-        // must never prevent the phone companion from becoming available.
+        // Keep remote control and TV-side command handling alive independently
+        // of the Activity and its WebView lifecycle.
+        try {
+            val remoteIntent = Intent(this, RemoteCompanionService::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(remoteIntent) else startService(remoteIntent)
+        } catch (t: Throwable) {
+            android.util.Log.e("AZCINEMA_STARTUP", "Remote companion service failed to start", t)
+        }
+
+        // Keep the existing LAN companion available while the TV interface is open.
         Thread({
             try {
                 transferServer.start()
-                android.util.Log.i("AZCINEMA_STARTUP", "Phone companion server listening on port 8765")
+                android.util.Log.i("AZCINEMA_STARTUP", "Local phone companion server listening on port 8765")
             } catch (t: Throwable) {
-                android.util.Log.e("AZCINEMA_STARTUP", "Phone transfer server failed to start", t)
+                android.util.Log.e("AZCINEMA_STARTUP", "Local phone transfer server failed to start", t)
             }
         }, "AZ-Cinema-Transfer-Server").start()
 
@@ -69,8 +77,8 @@ class MainActivity : Activity() {
     }
 
     inner class AZBridge {
-        @JavascriptInterface fun getTransferUrl(): String = transferServer.transferUrl()
-        @JavascriptInterface fun getTransferQrDataUrl(): String = createQrDataUrl(transferServer.transferUrl())
+        @JavascriptInterface fun getTransferUrl(): String = transferServer.remoteCompanionUrl()
+        @JavascriptInterface fun getTransferQrDataUrl(): String = createQrDataUrl(transferServer.remoteCompanionUrl())
         private fun telegramBridge(action: String, call: () -> String): String = try {
             call()
         } catch (t: Throwable) {
